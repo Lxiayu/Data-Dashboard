@@ -1,17 +1,19 @@
 # -*- coding: utf-8 -*-
-"""FastAPI 入口（M1 最小集：health / meta / sync-status；M2 起逐页扩展）。
+"""FastAPI 入口（M1 基础 / M2 九看板 / M3 实时链路）。
 
 启动：uv run uvicorn backend.app:app --port 8000
 """
 from __future__ import annotations
 
+import asyncio
 from contextlib import asynccontextmanager
 from datetime import datetime
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import Body, FastAPI, HTTPException, Request
+from fastapi.responses import StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import db, metrics
+from . import db, metrics, realtime
 from .schemas import (
     DUB_RESULTS,
     LANG_CODES,
@@ -25,7 +27,9 @@ from .schemas import (
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     db.init_db()
+    realtime.bus.attach_loop(asyncio.get_running_loop())
     yield
+    await realtime.sim.stop()
 
 
 app = FastAPI(title="本地化运营数据看板 API", version="0.1.0", lifespan=lifespan)
@@ -137,6 +141,63 @@ def record_detail(record_id: str):
     if data is None:
         raise HTTPException(404, detail={"code": "not_found", "message": f"记录不存在: {record_id}"})
     return data
+
+
+@app.post("/api/records")
+def create_records(payload=Body(...)):
+    """单条/批量写入（≤500，§12.1/§12.2）。
+
+    接受：单条对象 / 对象数组 / {records:[...], source?}。
+    逐行校验，失败行返回错误明细，成功行入库并 SSE 广播。
+    """
+    if isinstance(payload, list):
+        items, source = payload, "api"
+    elif isinstance(payload, dict):
+        items = payload.get("records")
+        if items is None:
+            items = [payload]
+        source = payload.get("source") or "manual"
+    else:
+        raise HTTPException(400, detail={"code": "bad_payload", "message": "请求体须为对象或数组"})
+    if source not in ("manual", "api"):
+        source = "api"
+    if not isinstance(items, list) or not items:
+        raise HTTPException(400, detail={"code": "empty_batch", "message": "records 不能为空"})
+    if len(items) > 500:
+        raise HTTPException(400, detail={"code": "batch_too_large",
+                                         "message": f"单次最多 500 条，收到 {len(items)}"})
+    return realtime.append_records(items, source)
+
+
+@app.get("/api/stream")
+async def stream(request: Request):
+    """SSE 事件流（§7.2）。重连补发：Last-Event-ID 头或 last_id 查询参数。"""
+    last = request.headers.get("last-event-id") or request.query_params.get("last_id")
+    last_id = int(last) if last and last.isdigit() else None
+    return StreamingResponse(
+        realtime.bus.subscribe(last_id), media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+
+@app.post("/api/simulator/start")
+async def simulator_start(payload: dict = Body(default={})):
+    try:
+        return await realtime.sim.start(
+            interval_sec=payload.get("interval_sec", 3),
+            lang=payload.get("lang"), drama=payload.get("drama"))
+    except RuntimeError:
+        raise HTTPException(409, detail={"code": "already_running",
+                                         "message": "模拟器已在运行，先 /api/simulator/stop"})
+
+
+@app.post("/api/simulator/stop")
+async def simulator_stop():
+    return await realtime.sim.stop()
+
+
+@app.get("/api/simulator/status")
+def simulator_status():
+    return realtime.sim.status()
 
 
 # 静态前端（SPA）：API 路由之后挂载，/ 直接返回 index.html

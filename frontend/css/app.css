@@ -294,9 +294,76 @@ table.data td.num { font-family: var(--mono); text-align: end; }
 .toast.bad { border-inline-start-color: var(--bad); }
 @keyframes toast-in { from { opacity: 0; transform: translateY(-12px); } to { opacity: 1; transform: none; } }
 
+/* ---- M3 实时链路 ---- */
+.sim-badge {
+  font-size: 11px; padding: 3px 10px; border-radius: 999px;
+  background: rgba(245,158,11,.12); color: var(--warn); border: 1px solid var(--warn);
+  animation: sim-pulse 1.6s ease-in-out infinite;
+}
+@keyframes sim-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .55; } }
+.stream-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.stream-tools { display: flex; gap: 6px; }
+.stream-list { display: flex; flex-direction: column; gap: 8px; }
+.stream-item {
+  display: flex; gap: 8px; align-items: flex-start;
+  background: var(--card); border: 1px solid var(--line); border-radius: var(--radius-ctl);
+  padding: 8px 10px; cursor: pointer; animation: stream-in .3s ease; transition: border-color .2s;
+}
+.stream-item:hover { border-color: var(--brand); }
+.stream-item .lang-dot { margin-top: 5px; }
+.stream-item.dim { opacity: .5; }
+.si-main { min-width: 0; flex: 1; }
+.si-line1 { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 12px; }
+.si-line1 b { font-family: var(--mono); font-size: 12px; }
+.si-type {
+  font-size: 10px; padding: 1px 6px; border-radius: 999px;
+  border: 1px solid var(--brand); color: var(--brand); background: var(--brand-soft);
+}
+.si-out { font-size: 10px; color: var(--na); border: 1px dashed var(--na); border-radius: 999px; padding: 1px 6px; }
+.si-val { font-size: 12px; color: var(--ink); margin-top: 2px; }
+.si-time { font-size: 10px; color: var(--na); margin-top: 2px; font-family: var(--mono); }
+@keyframes stream-in { from { opacity: 0; transform: translateY(-12px); } to { opacity: 1; transform: none; } }
+#stream-reopen {
+  position: fixed; top: 70px; inset-inline-end: 10px; z-index: 45;
+  writing-mode: vertical-rl; padding: 10px 5px;
+}
+/* 底部跑马灯（约 60px/s，hover 暂停，RTL 反向） */
+body.has-ticker { padding-bottom: 38px; }
+#ticker {
+  position: fixed; bottom: 0; left: 0; right: 0; z-index: 35; height: 34px; overflow: hidden;
+  background: var(--card); backdrop-filter: blur(14px); border-top: 1px solid var(--line);
+  display: flex; align-items: center;
+}
+#ticker[hidden] { display: none; }
+.ticker-track { display: flex; white-space: nowrap; animation: ticker-scroll linear infinite; will-change: transform; }
+#ticker:hover .ticker-track { animation-play-state: paused; }
+.tk-half { display: inline-flex; }
+.tk-item { font-size: 12px; color: var(--sub); padding: 0 18px; font-family: var(--mono); }
+.tk-item::after { content: "◆"; color: var(--brand); margin-inline-start: 36px; font-size: 8px; }
+@keyframes ticker-scroll { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+html[dir="rtl"] .ticker-track { animation-direction: reverse; }
+/* 录入表单 */
+.entry-group { margin-bottom: 6px; }
+.entry-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; }
+.en-item { display: flex; flex-direction: column; gap: 3px; font-size: 12px; }
+.en-item b { color: var(--sub); font-weight: 400; font-size: 11px; }
+.en-item input, .en-item select {
+  border: 1px solid var(--line); border-radius: var(--radius-ctl);
+  padding: 6px 8px; font-size: 12px; background: rgba(255,255,255,.85); color: var(--ink); width: 100%;
+}
+.en-item input:focus, .en-item select:focus { outline: none; border-color: var(--brand); }
+.en-item input:disabled, .en-item select:disabled { opacity: .5; }
+.en-item.en-wide { grid-column: 1 / -1; }
+.en-preview { font-family: var(--mono); color: var(--brand); font-size: 13px; }
+.entry-errors {
+  background: rgba(229,72,77,.08); border: 1px solid var(--bad); color: var(--bad);
+  border-radius: var(--radius-ctl); padding: 8px 10px; font-size: 12px; margin: 10px 0;
+}
+.entry-actions { display: flex; gap: 10px; margin-top: 12px; }
+
 /* ---- 响应式 ---- */
 @media (max-width: 1280px) {
-  #stream-panel { display: none; }
+  #stream-panel, #stream-reopen { display: none; }
   .chart-grid { grid-template-columns: 1fr; }
 }
 @media (max-width: 900px) {

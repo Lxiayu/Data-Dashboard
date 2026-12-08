@@ -18,11 +18,12 @@
   </div>
   <div class="top-right">
     <span id="sync-time" class="sync-time" title="最近成功同步时间">同步时间 —</span>
-    <span id="live-badge" class="live-badge off" title="SSE 实时通道将在 M3 启用">实时流 · M3</span>
+    <span id="live-badge" class="live-badge off" title="SSE 实时通道状态">实时流 · 连接中</span>
+    <span id="sim-badge" class="sim-badge" hidden title="数据模拟器运行中">模拟流运行中</span>
     <select id="ui-lang" disabled title="9 种界面语言切换将在 M4 启用">
       <option>简体中文</option>
     </select>
-    <button id="btn-entry" class="btn primary" disabled title="数据录入将在 M3 启用">录入数据</button>
+    <button id="btn-entry" class="btn primary" title="打开录入表单（POST /api/records）">录入数据</button>
   </div>
 </header>
 
@@ -45,13 +46,22 @@
     <section id="records-explorer"></section>
   </main>
 
-  <aside id="stream-panel" class="collapsed" aria-label="实时数据流">
-    <div class="stream-head">实时数据流</div>
-    <div class="stream-placeholder">SSE 推送与滚动面板将在 M3 启用。<br>当前为只读看板（M2）。</div>
+  <aside id="stream-panel" aria-label="实时数据流">
+    <div class="stream-head">
+      <span>实时数据流</span>
+      <span class="stream-tools">
+        <button id="btn-sim" class="btn small" title="启动/停止演示数据流（3 秒/条）">▶ 模拟流</button>
+        <button id="btn-stream-toggle" class="btn small" title="折叠面板">⟩</button>
+      </span>
+    </div>
+    <div id="stream-list" class="stream-list">
+      <div class="stream-placeholder">等待新数据…<br>可点「▶ 模拟流」演示实时写入，<br>或点顶栏「录入数据」手动提交。</div>
+    </div>
   </aside>
 </div>
 
-<footer id="ticker" hidden></footer>
+<button id="stream-reopen" class="btn small" hidden title="展开实时数据流">实时流 ⟨</button>
+<footer id="ticker" hidden><div class="ticker-track" id="ticker-track"></div></footer>
 
 <div id="drawer-mask" hidden></div>
 <aside id="drawer" hidden aria-label="记录详情"></aside>
@@ -61,5 +71,6 @@
 <script src="js/core.js"></script>
 <script src="js/charts.js"></script>
 <script src="js/boards.js"></script>
+<script src="js/live.js"></script>
 </body>
 </html>

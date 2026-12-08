@@ -13,16 +13,25 @@ class El {
   constructor(tag) {
     this.tagName = tag; this.children = []; this.dataset = {};
     this.style = {}; this.hidden = false; this.textContent = "";
-    this._html = ""; this.parentNode = null;
-    this.classList = { add() {}, remove() {} };
+    this._html = ""; this.parentNode = null; this.className = "";
+    this.offsetWidth = 600; this.scrollTop = 0;
+    this.classList = { add() {}, remove() {}, toggle() {} };
   }
   set innerHTML(v) { this._html = String(v); }
   get innerHTML() { return this._html; }
+  get lastElementChild() { return this.children[this.children.length - 1] || null; }
   addEventListener() {}
   querySelector() { return new El("div"); }
   querySelectorAll() { return []; }
   appendChild(c) { c.parentNode = this; this.children.push(c); return c; }
+  prepend(c) { c.parentNode = this; this.children.unshift(c); return c; }
   insertBefore(n, ref) { n.parentNode = this; this.children.push(n); return n; }
+  remove() {
+    if (this.parentNode) {
+      const i = this.parentNode.children.indexOf(this);
+      if (i >= 0) this.parentNode.children.splice(i, 1);
+    }
+  }
 }
 const byId = {};
 function getEl(id) {
@@ -77,7 +86,7 @@ const sandbox = {
 };
 sandbox.window.matchMedia = sandbox.matchMedia;
 vm.createContext(sandbox);
-for (const f of ["core.js", "charts.js", "boards.js"]) {
+for (const f of ["core.js", "charts.js", "boards.js", "live.js"]) {
   vm.runInContext(fs.readFileSync(path.join(ROOT, "frontend/js", f), "utf8"), sandbox, { filename: f });
 }
 
@@ -106,6 +115,31 @@ for (const f of ["core.js", "charts.js", "boards.js"]) {
       if (state.filters.lang.includes("AR")) throw new Error("toggleFilter 取消未生效");`, sandbox);
     console.log("FILTER toggle/chips OK");
   } catch (err) { fail++; console.error("FILTER FAIL:", err.message); }
+  // M3 实时链路：滚动面板 / 跑马灯 / 筛选匹配（不建立真实 SSE 连接）
+  try {
+    vm.runInContext(`
+      const recIn = { record_id:"R90001", stat_date:"2026-11-15", drama_id:"D01", lang_code:"AR",
+        market:"MENA", episode:3, version_id:"D01-AR-03", viewers:1200, revenue:88.5,
+        launch_status:"按期上线", review_status:"通过", anomaly_flag:"否", supplier_id:"S01" };
+      const recOut = { ...recIn, record_id:"R90002", stat_date:"2026-12-07", version_id:"D01-AR-04" };
+      if (!Live.matchesFilters(recIn)) throw new Error("matchesFilters 误判窗口内记录");
+      if (Live.matchesFilters(recOut)) throw new Error("matchesFilters 误判窗口外记录");
+      Live.handleRecord(recIn, "simulator", 1);
+      Live.handleRecord(recOut, "simulator", 2);
+      clearTimeout(Live.refreshTimer); clearTimeout(Live.tickerTimer);
+      const list = document.querySelector("#stream-list");
+      if (list.children.length !== 2) throw new Error("面板条数错误: " + list.children.length);
+      if (!list.children[0].className.includes("dim")) throw new Error("窗口外记录未淡显");
+      if (Live.eventType(recIn) !== "效果") throw new Error("事件类型判定错误");
+      Live.renderTicker();
+      if (Live.tickerItems.length !== 2) throw new Error("跑马灯条数错误");
+      for (let i = 0; i < 60; i++) Live.pushPanel({ ...recIn, record_id:"X"+i }, "api");
+      if (list.children.length !== 50) throw new Error("面板未截断到 50: " + list.children.length);
+      for (let i = 0; i < 30; i++) Live.pushTicker({ ...recIn, record_id:"Y"+i });
+      clearTimeout(Live.tickerTimer);
+      if (Live.tickerItems.length !== 20) throw new Error("跑马灯未截断到 20");`, sandbox);
+    console.log("LIVE panel/ticker/filters OK");
+  } catch (err) { fail++; console.error("LIVE FAIL:", err.message); }
   console.log(fail ? `SMOKE FAILED (${fail})` : "SMOKE ALL PASS");
   process.exit(fail ? 1 : 0);
 })();

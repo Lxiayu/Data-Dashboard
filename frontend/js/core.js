@@ -33,7 +33,7 @@ const DEFAULT_FILTERS = () => ({ d1:"2026-11-01", d2:"2026-11-30",
   lang:[], market:[], drama:[], supplier:[], e1:"", e2:"", status:"", anomaly:false });
 
 const state = { board:"home", filters:DEFAULT_FILTERS(), meta:null, data:null,
-                recPage:1, recSort:"stat_date", recOrder:"desc" };
+                recPage:1, recSort:"stat_date", recOrder:"desc", kpiPrev:{} };
 
 /* ---------- 工具 ---------- */
 const $ = sel => document.querySelector(sel);
@@ -232,7 +232,7 @@ function applyFilters() {
 /* ---------- 看板切换（主题随 data-board 切换） ---------- */
 function setBoard(id) {
   if (!BOARD_BY_ID[id]) id = "home";
-  state.board = id; state.recPage = 1;
+  state.board = id; state.recPage = 1; state.kpiPrev = {};
   document.body.dataset.board = id;           // ← 九套配色 UI 的切换开关
   renderNav(); writeHash();
   const b = BOARD_BY_ID[id];
@@ -284,7 +284,11 @@ function renderKpis(kpis) {
     if (k.key === "last_sync" && k.tip) {
       el.textContent = k.tip; el.style.fontSize = "14px"; el.classList.remove("na"); return;
     }
-    if (k.value == null) { el.textContent = "—"; return; }
+    if (k.value == null) { el.textContent = "—"; state.kpiPrev[k.key] = null; return; }
+    /* 实时刷新时从上一次数值继续 countUp（§7.3），而非每次从 0 开始 */
+    const prev = state.kpiPrev[k.key];
+    if (prev != null) el.dataset.raw = prev;
+    state.kpiPrev[k.key] = k.value;
     const unit = k.unit ? `<span class="unit">${esc(k.unit)}</span>` : "";
     countUp(el, k.value, v => fmtKpiValue({ ...k, value: v }) + unit);
   });
@@ -425,5 +429,6 @@ async function init() {
   document.addEventListener("keydown", e => { if (e.key === "Escape") closeDrawer(); });
   window.addEventListener("hashchange", () => { readHash(); renderFilterBar(); renderChips(); setBoard(state.board); });
   setBoard(state.board);
+  if (typeof Live !== "undefined") Live.init();   // M3 实时链路
 }
 document.addEventListener("DOMContentLoaded", init);

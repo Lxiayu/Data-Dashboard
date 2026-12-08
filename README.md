@@ -29,8 +29,12 @@ backend/            FastAPI 后端
   schemas.py        枚举常量 + 写入校验（pydantic）
   importer.py       Excel 流式导入 + 对账（python -m backend.importer）
   metrics.py        统一筛选构建器 + 九看板聚合 + 明细/下钻（M2）
-  app.py            API 入口（health / meta / sync / dashboard / records）+ 静态托管
+  realtime.py       事件总线（seq/环形缓冲/补发）+ 写入管道 + 数据模拟器（M3）
+  app.py            API 入口（dashboard / records / stream / simulator）+ 静态托管
 scripts/            检查与验收脚本
+  verify_m1.py      M1 验收（A01–A04，11 项）
+  verify_m3.py      M3 验收（U2/U3：写入/SSE/模拟器，19 项，自动清理测试数据）
+  smoke_frontend.js 前端无头冒烟（九看板渲染 + 筛选联动 + 实时面板/跑马灯）
 data/               运行数据（SQLite 库、导入报告；git 忽略，可重新生成）
 frontend/           原生 HTML/CSS/JS 单页应用（无构建步骤）
   index.html        SPA 壳（顶栏/左导航/筛选栏/图表网格/抽屉）
@@ -38,6 +42,7 @@ frontend/           原生 HTML/CSS/JS 单页应用（无构建步骤）
   js/core.js        状态/路由/筛选/chip/KPI countUp/记录抽屉
   js/charts.js      ECharts 封装（主题色实时读 CSS 变量，点击联动筛选）
   js/boards.js      九看板渲染器（§6.1–6.9）
+  js/live.js        SSE 客户端 / 滚动面板 / 跑马灯 / 录入表单 / 模拟流开关（M3）
   vendor/echarts.min.js  Apache ECharts 5.5.1（本地 vendored，离线可用）
 ```
 
@@ -60,6 +65,24 @@ KPI 强调色、图表系列渐变同步变化（轻玻璃拟态基底不变）�
 
 语种色板（系列识别）与状态色（藏蓝/橙/红/灰）保持全局一致，不随主题变化（BRD 色彩语义约束）。
 
+## 实时数据链路（M3）
+
+- **录入**：顶栏「录入数据」→ 分组表单抽屉（任务结构/成本工时/质量审核/效果），
+  版本号自动拼接、驳回原因联动必填；提交 `POST /api/records`（source=manual）。
+- **API 写入**：`POST /api/records` 支持单条 / 数组 / `{records:[...]}`（≤500 条/次），
+  逐行校验（硬约束 + 软约束），失败行返回错误明细不阻塞整批；
+  缺省 record_id 自动续号（R24001…），version_id 按 剧目-语种-集数 拼接，周期自动复算。
+- **模拟流**：右侧面板「▶ 模拟流」或 `POST /api/simulator/start {interval_sec:3, lang?, drama?}`；
+  按语种基线分布生成效果增量/新集数记录（source=simulator），顶栏显示「模拟流运行中」徽标。
+- **SSE**：`GET /api/stream`（hello / record_appended / sync_status / heartbeat），
+  单调 seq + 最近 500 条环形缓冲，重连携带 `Last-Event-ID` 头或 `last_id` 参数补发缺口；
+  前端断线指数退避重连（1/2/5/10s）+ 每 10s 降级轮询同步状态。
+- **实时展示**：新记录 ≤2s 进入右侧滚动面板（上限 50 条、顶部滑入、筛选外淡显标注）
+  与底部跑马灯（最近 20 条、约 60px/s、hover 暂停）；命中当前筛选时 2s 防抖刷新
+  KPI（countUp 从旧值续滚）与图表。
+- **验收**：`uv run python scripts/verify_m3.py`（19 项，含 SSE 推送时延/缺口补发/模拟器，
+  结束自动清理测试数据）；`node scripts/smoke_frontend.js`（含实时面板/跑马灯路径）。
+
 ## 关键口径
 
 - 粒度：日期 × 剧目 × 语种 × 集数（24,000 行 / 800 版本 / 8 语种 / 10 剧目 / 30 天）。
@@ -73,6 +96,6 @@ KPI 强调色、图表系列渐变同步变化（轻玻璃拟态基底不变）�
 
 - [x] M1 建库 + Excel 导入 + 对账通过（A01–A04）
 - [x] M2 九看板只读 API + 前端页面 + 筛选下钻 + 九看板独立配色主题
-- [ ] M3 写入 API + SSE + 滚动面板/跑马灯
+- [x] M3 写入 API + SSE + 滚动面板/跑马灯 + 录入表单/模拟器（U2/U3）
 - [ ] M4 九语言 i18n + RTL
 - [ ] M5 预警引擎 R1–R7 + 验收 A01–A10 / U1–U6
