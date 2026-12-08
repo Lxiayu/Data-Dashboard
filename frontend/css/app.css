@@ -19,7 +19,7 @@
   --radius-card: 14px;
   --radius-ctl: 10px;
   --shadow: 0 8px 24px rgba(22, 35, 59, .08);
-  --mono: "JetBrains Mono", Consolas, monospace;
+  --mono: "JetBrains Mono", Consolas, "Noto Sans Arabic", monospace;
 }
 
 /* ---- 九看板主题（每个看板独立配色 UI） ---- */
@@ -81,7 +81,9 @@ body::before {
 #ui-lang {
   border: 1px solid var(--line); border-radius: var(--radius-ctl);
   padding: 6px 8px; background: rgba(255,255,255,.7); color: var(--sub);
+  max-width: 150px;
 }
+.lang-globe { font-size: 14px; margin-inline-end: -6px; }
 .btn {
   border: 1px solid var(--line); border-radius: var(--radius-ctl);
   padding: 7px 14px; background: rgba(255,255,255,.75); color: var(--ink);
@@ -360,6 +362,21 @@ html[dir="rtl"] .ticker-track { animation-direction: reverse; }
   border-radius: var(--radius-ctl); padding: 8px 10px; font-size: 12px; margin: 10px 0;
 }
 .entry-actions { display: flex; gap: 10px; margin-top: 12px; }
+
+/* ---- M4 RTL 镜像（阿拉伯语，§9.4） ---- */
+html[dir="rtl"] #drawer { box-shadow: 12px 0 32px rgba(22,35,59,.16); }
+html[dir="rtl"] #btn-stream-toggle { transform: scaleX(-1); }
+/* 数字 / 版本号 / ID / 时间戳保持 LTR 隔离，避免双向文本错序 */
+html[dir="rtl"] .kpi-value, html[dir="rtl"] .kpi-fraction,
+html[dir="rtl"] .sync-time, html[dir="rtl"] .drawer-sub,
+html[dir="rtl"] .en-preview, html[dir="rtl"] .si-time,
+html[dir="rtl"] .field-grid .fg-item span,
+html[dir="rtl"] table.data td.num {
+  direction: ltr; unicode-bidi: isolate;
+}
+html[dir="rtl"] table.data td.num { text-align: right; }
+html[dir="rtl"] .si-line1 b, html[dir="rtl"] .tk-item bdi { unicode-bidi: isolate; }
+html[dir="rtl"] .pager span[style] { margin-inline-start: auto; }
 
 /* ---- 响应式 ---- */
 @media (max-width: 1280px) {

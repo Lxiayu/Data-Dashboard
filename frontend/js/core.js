@@ -1,6 +1,6 @@
 /* ============================================================
    core.js — 状态 / 路由 / 全局筛选 / 主题切换 / KPI / 抽屉
-   M2：只读九看板；M3 接入 SSE，M4 接入 i18n（t() 预留）。
+   M2：只读九看板；M3 接入 SSE；M4 接入 i18n（tr/te，见 i18n.js）。
    ============================================================ */
 "use strict";
 
@@ -38,17 +38,43 @@ const state = { board:"home", filters:DEFAULT_FILTERS(), meta:null, data:null,
 /* ---------- 工具 ---------- */
 const $ = sel => document.querySelector(sel);
 const nfCache = {};
+/* Intl 本地化格式（§9.3）：千分位/小数位随界面语言；缓存键含 locale */
 function fmtNum(v, digits = 0) {
   if (v === null || v === undefined || Number.isNaN(v)) return "—";
-  const key = digits;
-  nfCache[key] = nfCache[key] || new Intl.NumberFormat("zh-CN",
+  const key = I18n.locale + ":" + digits;
+  nfCache[key] = nfCache[key] || new Intl.NumberFormat(I18n.locale,
     { minimumFractionDigits: digits, maximumFractionDigits: digits });
   return nfCache[key].format(v);
+}
+/* 金额口径统一人民币，仅展示格式本地化（不做汇率换算） */
+function fmtMoney(v) {
+  if (v === null || v === undefined || Number.isNaN(v)) return "—";
+  const key = I18n.locale + ":cny";
+  nfCache[key] = nfCache[key] || new Intl.NumberFormat(I18n.locale,
+    { style: "currency", currency: "CNY", maximumFractionDigits: 0 });
+  return nfCache[key].format(v);
+}
+function fmtDateTime(iso) {
+  if (!iso) return "—";
+  const d = new Date(String(iso).replace(" ", "T"));
+  if (Number.isNaN(+d)) return String(iso);
+  const key = I18n.locale + ":dt";
+  nfCache[key] = nfCache[key] || new Intl.DateTimeFormat(I18n.locale,
+    { dateStyle: "medium", timeStyle: "short" });
+  return nfCache[key].format(d);
+}
+/* KPI 单位翻译：% 保留符号；元已由 fmtMoney 带货币符号，不再重复 */
+const UNIT_KEYS = { "天":"unit.day", "小时":"unit.hour", "字/人日":"unit.words_pd",
+                    "分钟/人日":"unit.min_pd", "个":"unit.count", "条":"unit.item" };
+function tu(unit) {
+  if (!unit || unit === "元") return "";
+  if (unit === "%") return "%";
+  return UNIT_KEYS[unit] ? tr(UNIT_KEYS[unit]) : unit;
 }
 function fmtKpiValue(k) {
   if (k.value === null || k.value === undefined) return "—";
   if (k.unit === "%") return fmtNum(k.value * 100, 1);
-  if (k.unit === "元") return "¥" + fmtNum(k.value, 0);
+  if (k.unit === "元") return fmtMoney(k.value);
   if (k.unit === "天" || k.unit === "小时" || k.unit === "字/人日" || k.unit === "分钟/人日")
     return fmtNum(k.value, 1);
   return fmtNum(k.value, 0);
@@ -83,8 +109,7 @@ function filterParams() {
   if (f.anomaly) p.anomaly = "1";
   return p;
 }
-/* t()：M4 i18n 引擎接入点，当前直通中文 */
-function t(key, fallback) { return fallback ?? key; }
+/* tr()/te() 由 i18n.js 提供（M4）；数据值中的业务枚举经 te() 翻译 */
 /* ---------- URL hash 持久化（#/board?filters） ---------- */
 function writeHash() {
   const p = new URLSearchParams(filterParams());
@@ -111,10 +136,10 @@ function readHash() {
 function renderNav() {
   $("#sidenav").innerHTML = BOARDS.map(b => `
     <div class="nav-item ${b.id === state.board ? "active" : ""}" data-board="${b.id}"
-         style="--item-color:${b.color}" title="${esc(b.name)}">
+         style="--item-color:${b.color}" title="${esc(tr("nav." + b.id))}">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"
            stroke-linecap="round" stroke-linejoin="round">${b.icon}</svg>
-      <span class="nav-label">${esc(b.name)}</span><span class="nav-dot"></span>
+      <span class="nav-label">${esc(tr("nav." + b.id))}</span><span class="nav-dot"></span>
     </div>`).join("");
   $("#sidenav").querySelectorAll(".nav-item").forEach(el =>
     el.addEventListener("click", () => setBoard(el.dataset.board)));
@@ -133,33 +158,34 @@ function msDropdown(key, label, options) {
 }
 function renderFilterBar() {
   const m = state.meta, f = state.filters;
-  const langOpts = m.languages.map(l => ({ value:l.lang_code, text:`${l.lang_code} ${l.lang_name}`, dot:LANG_COLORS[l.lang_code] }));
-  const marketOpts = m.markets.map(x => ({ value:x, text:x }));
-  const dramaOpts = m.dramas.map(d => ({ value:d.drama_id, text:`${d.drama_id} ${d.drama_name}` }));
+  /* 选项 value 保持数据原值（API 契约），显示文本走 i18n */
+  const langOpts = m.languages.map(l => ({ value:l.lang_code, text:`${l.lang_code} ${tr("lang." + l.lang_code)}`, dot:LANG_COLORS[l.lang_code] }));
+  const marketOpts = m.markets.map(x => ({ value:x, text:te(x) }));
+  const dramaOpts = m.dramas.map(d => ({ value:d.drama_id, text:`${d.drama_id} ${I18n.dramaName(d.drama_id, d.drama_name)}` }));
   const supOpts = m.suppliers.map(s => ({ value:s, text:s }));
   const statusOpts = [...m.enums.launch_statuses, ...m.enums.review_statuses];
   $("#filterbar").innerHTML = `
-    <div class="f-group"><label>日期</label>
+    <div class="f-group"><label>${tr("filter.date")}</label>
       <input type="date" id="f-d1" value="${f.d1}"><span style="color:var(--sub)">→</span>
       <input type="date" id="f-d2" value="${f.d2}">
-      <button class="preset-btn" data-preset="month">本月</button>
-      <button class="preset-btn" data-preset="week">近7天</button>
-      <button class="preset-btn" data-preset="all">全部</button>
+      <button class="preset-btn" data-preset="month">${tr("filter.month")}</button>
+      <button class="preset-btn" data-preset="week">${tr("filter.week")}</button>
+      <button class="preset-btn" data-preset="all">${tr("filter.all")}</button>
     </div>
-    ${msDropdown("lang", "语种", langOpts)}
-    ${msDropdown("market", "市场", marketOpts)}
-    ${msDropdown("drama", "剧目", dramaOpts)}
-    ${msDropdown("supplier", "供应商", supOpts)}
-    <div class="f-group"><label>集数</label>
-      <input type="number" id="f-e1" min="1" placeholder="起" value="${f.e1}">
-      <input type="number" id="f-e2" min="1" placeholder="止" value="${f.e2}">
+    ${msDropdown("lang", tr("filter.lang"), langOpts)}
+    ${msDropdown("market", tr("filter.market"), marketOpts)}
+    ${msDropdown("drama", tr("filter.drama"), dramaOpts)}
+    ${msDropdown("supplier", tr("filter.supplier"), supOpts)}
+    <div class="f-group"><label>${tr("filter.episode")}</label>
+      <input type="number" id="f-e1" min="1" placeholder="${tr("filter.ep_from")}" value="${f.e1}">
+      <input type="number" id="f-e2" min="1" placeholder="${tr("filter.ep_to")}" value="${f.e2}">
     </div>
-    <div class="f-group"><label>状态</label>
-      <select id="f-status"><option value="">全部</option>
-        ${statusOpts.map(s => `<option ${f.status === s ? "selected" : ""}>${esc(s)}</option>`).join("")}
+    <div class="f-group"><label>${tr("filter.status")}</label>
+      <select id="f-status"><option value="">${tr("filter.all")}</option>
+        ${statusOpts.map(s => `<option value="${esc(s)}" ${f.status === s ? "selected" : ""}>${esc(te(s))}</option>`).join("")}
       </select></div>
-    <div class="f-group"><label style="cursor:pointer"><input type="checkbox" id="f-anomaly" ${f.anomaly ? "checked" : ""}> 仅注入异常</label></div>
-    <button class="btn small" id="f-reset">重置</button>`;
+    <div class="f-group"><label style="cursor:pointer"><input type="checkbox" id="f-anomaly" ${f.anomaly ? "checked" : ""}> ${tr("filter.anomaly_only")}</label></div>
+    <button class="btn small" id="f-reset">${tr("filter.reset")}</button>`;
 
   $("#f-d1").addEventListener("change", e => { state.filters.d1 = e.target.value || DEFAULT_FILTERS().d1; applyFilters(); });
   $("#f-d2").addEventListener("change", e => { state.filters.d2 = e.target.value || DEFAULT_FILTERS().d2; applyFilters(); });
@@ -189,19 +215,19 @@ function renderFilterBar() {
   });
 }
 /* ---------- 筛选 chip 行 / 图表点击联动 ---------- */
-const CHIP_LABELS = { lang:"语种", market:"市场", drama:"剧目", supplier:"供应商" };
 function renderChips() {
   const f = state.filters, chips = [];
+  const rm = tr("common.remove");
   for (const k of ["lang","market","drama","supplier"])
     for (const v of f[k])
-      chips.push(`<span class="chip">${CHIP_LABELS[k]}: ${esc(v)}<button data-k="${k}" data-v="${esc(v)}" title="移除">×</button></span>`);
+      chips.push(`<span class="chip">${tr("filter." + k)}: ${esc(te(v))}<button data-k="${k}" data-v="${esc(v)}" title="${rm}">×</button></span>`);
   if (f.e1 !== "" || f.e2 !== "")
-    chips.push(`<span class="chip">集数: ${esc(f.e1 || "1")}–${esc(f.e2 || "∞")}<button data-k="episode" title="移除">×</button></span>`);
-  if (f.status) chips.push(`<span class="chip">状态: ${esc(f.status)}<button data-k="status" title="移除">×</button></span>`);
-  if (f.anomaly) chips.push(`<span class="chip">仅注入异常<button data-k="anomaly" title="移除">×</button></span>`);
+    chips.push(`<span class="chip">${tr("filter.episode")}: ${esc(f.e1 || "1")}–${esc(f.e2 || "∞")}<button data-k="episode" title="${rm}">×</button></span>`);
+  if (f.status) chips.push(`<span class="chip">${tr("filter.status")}: ${esc(te(f.status))}<button data-k="status" title="${rm}">×</button></span>`);
+  if (f.anomaly) chips.push(`<span class="chip">${tr("filter.anomaly_only")}<button data-k="anomaly" title="${rm}">×</button></span>`);
   if (f.d1 !== DEFAULT_FILTERS().d1 || f.d2 !== DEFAULT_FILTERS().d2)
-    chips.push(`<span class="chip">日期: ${esc(f.d1)} → ${esc(f.d2)}<button data-k="dates" title="恢复默认">×</button></span>`);
-  if (chips.length) chips.push(`<span class="chip clear-all" id="chip-clear">清空全部</span>`);
+    chips.push(`<span class="chip">${tr("filter.date")}: <bdi>${esc(f.d1)} → ${esc(f.d2)}</bdi><button data-k="dates" title="${tr("filter.restore_default")}">×</button></span>`);
+  if (chips.length) chips.push(`<span class="chip clear-all" id="chip-clear">${tr("filter.clear_all")}</span>`);
   $("#chips").innerHTML = chips.join("");
   $("#chips").querySelectorAll(".chip button").forEach(btn => btn.addEventListener("click", () => {
     const k = btn.dataset.k;
@@ -235,9 +261,8 @@ function setBoard(id) {
   state.board = id; state.recPage = 1; state.kpiPrev = {};
   document.body.dataset.board = id;           // ← 九套配色 UI 的切换开关
   renderNav(); writeHash();
-  const b = BOARD_BY_ID[id];
-  $("#board-title").textContent = b.name;
-  $("#board-sub").textContent = b.sub;
+  $("#board-title").textContent = tr("nav." + id);
+  $("#board-sub").textContent = tr("nav." + id + ".sub");
   Charts.disposeAll();
   loadBoard();
 }
@@ -253,7 +278,7 @@ async function loadBoard() {
     Boards.render(board, data);
     loadRecords();
   } catch (err) {
-    toast("看板加载失败：" + err.message, "bad");
+    toast(tr("toast.board_fail", { msg: err.message }), "bad");
   }
 }
 
@@ -270,26 +295,40 @@ function countUp(el, to, format) {
     if (p < 1) requestAnimationFrame(step);
   })(t0);
 }
+/* KPI 标签/提示按 kpi.{board}.{key} 取字典（后端中文 label 仅作兜底） */
+function kpiText(k, suffix) {
+  const bk = "kpi." + state.board + "." + k.key + suffix;
+  if (I18n.has(bk)) return tr(bk);
+  const gk = "kpi." + k.key + suffix;
+  if (I18n.has(gk)) return tr(gk);
+  return suffix ? k.tip : k.label;
+}
 function renderKpis(kpis) {
-  $("#kpis").innerHTML = kpis.map((k, i) => `
+  $("#kpis").innerHTML = kpis.map((k, i) => {
+    const label = kpiText(k, ""), tip = kpiText(k, ".tip");
+    return `
     <div class="kpi-card">
-      <div class="kpi-label">${esc(k.label)}
-        ${k.tip ? `<span class="kpi-tip" title="${esc(k.tip)}">?</span>` : ""}</div>
+      <div class="kpi-label">${esc(label)}
+        ${tip ? `<span class="kpi-tip" title="${esc(tip)}">?</span>` : ""}</div>
       <div class="kpi-value ${k.value == null ? "na" : ""}" id="kpi-v-${i}">—</div>
-      ${k.na ? `<div class="kpi-na">${esc(k.na)}</div>` : ""}
+      ${k.na ? `<div class="kpi-na">${esc(te(k.na))}</div>` : ""}
       ${k.num != null && k.den != null ? `<div class="kpi-fraction">${fmtNum(k.num, 0)} / ${fmtNum(k.den, 0)}</div>` : ""}
-    </div>`).join("");
+    </div>`;
+  }).join("");
   kpis.forEach((k, i) => {
     const el = $("#kpi-v-" + i);
     if (k.key === "last_sync" && k.tip) {
-      el.textContent = k.tip; el.style.fontSize = "14px"; el.classList.remove("na"); return;
+      /* tip 为时间戳（ISO）或“尚无同步记录”文案 */
+      el.textContent = /^\d{4}-\d{2}-\d{2}/.test(k.tip) ? fmtDateTime(k.tip) : te(k.tip);
+      el.style.fontSize = "14px"; el.classList.remove("na"); return;
     }
     if (k.value == null) { el.textContent = "—"; state.kpiPrev[k.key] = null; return; }
     /* 实时刷新时从上一次数值继续 countUp（§7.3），而非每次从 0 开始 */
     const prev = state.kpiPrev[k.key];
     if (prev != null) el.dataset.raw = prev;
     state.kpiPrev[k.key] = k.value;
-    const unit = k.unit ? `<span class="unit">${esc(k.unit)}</span>` : "";
+    const unitTxt = tu(k.unit);
+    const unit = unitTxt ? `<span class="unit">${esc(unitTxt)}</span>` : "";
     countUp(el, k.value, v => fmtKpiValue({ ...k, value: v }) + unit);
   });
 }
@@ -300,11 +339,11 @@ function statusPill(s) {
   const bad = ["驳回", "延期上线"].includes(s);
   const warn = ["返修后通过", "未提交", "未上线", "未完成"].includes(s);
   const cls = ok ? "ok" : bad ? "bad" : warn ? "warn" : "na";
-  return `<span class="status-pill ${cls}">${esc(s)}</span>`;
+  return `<span class="status-pill ${cls}">${esc(te(s))}</span>`;
 }
 /* cols: [{key,label,num?,digits?,fmt?,pill?}] */
 function dataTable(cols, rows) {
-  if (!rows || !rows.length) return `<div class="empty-hint">当前筛选下暂无数据</div>`;
+  if (!rows || !rows.length) return `<div class="empty-hint">${tr("common.empty")}</div>`;
   return `<div class="table-wrap"><table class="data"><thead><tr>${
     cols.map(c => `<th>${esc(c.label)}</th>`).join("")}</tr></thead><tbody>${
     rows.map((r, i) => `<tr data-i="${i}">${cols.map(c => {
@@ -312,7 +351,7 @@ function dataTable(cols, rows) {
       if (c.pill) return `<td>${statusPill(v)}</td>`;
       if (c.fmt) return `<td class="${c.num ? "num" : ""}">${c.fmt(v, r)}</td>`;
       if (v == null) return `<td>—</td>`;
-      return `<td class="${c.num ? "num" : ""}">${c.num ? fmtNum(v, c.digits ?? 0) : esc(v)}</td>`;
+      return `<td class="${c.num ? "num" : ""}">${c.num ? fmtNum(v, c.digits ?? 0) : esc(te(v))}</td>`;
     }).join("")}</tr>`).join("")}</tbody></table></div>`;
 }
 function bindTableRows(container, rows, onRow) {
@@ -325,13 +364,13 @@ function tableCard(title, note, inner) {
 }
 
 /* ---------- 明细记录浏览器（所有看板共享，下钻终点入口） ---------- */
-const REC_COLS = [
-  { key:"record_id", label:"记录ID" }, { key:"stat_date", label:"日期" },
-  { key:"version_id", label:"版本号" }, { key:"lang_code", label:"语种" },
-  { key:"episode", label:"集数", num:true }, { key:"viewers", label:"播放", num:true },
-  { key:"payers", label:"付费", num:true }, { key:"revenue", label:"收入", num:true },
-  { key:"trans_result", label:"翻译", pill:true }, { key:"review_status", label:"审核", pill:true },
-  { key:"launch_status", label:"上线", pill:true },
+const recCols = () => [
+  { key:"record_id", label:tr("field.record_id") }, { key:"stat_date", label:tr("field.stat_date") },
+  { key:"version_id", label:tr("field.version_id") }, { key:"lang_code", label:tr("field.lang_code") },
+  { key:"episode", label:tr("field.episode"), num:true }, { key:"viewers", label:tr("field.viewers"), num:true },
+  { key:"payers", label:tr("field.payers"), num:true }, { key:"revenue", label:tr("field.revenue"), num:true },
+  { key:"trans_result", label:tr("field.trans_result"), pill:true }, { key:"review_status", label:tr("field.review_status"), pill:true },
+  { key:"launch_status", label:tr("field.launch_status"), pill:true },
 ];
 async function loadRecords() {
   const box = $("#records-explorer");
@@ -339,18 +378,18 @@ async function loadRecords() {
     const p = { ...filterParams(), page:state.recPage, size:20, sort:state.recSort, order:state.recOrder };
     const data = await api("/records", p);
     const pages = Math.max(1, Math.ceil(data.total / data.size));
-    box.innerHTML = tableCard("明细记录（日增量粒度）",
-      `共 ${fmtNum(data.total)} 条 · 点击行查看 39 字段详情`,
-      dataTable(REC_COLS, data.rows) +
+    box.innerHTML = tableCard(tr("records.title"),
+      tr("records.note", { n: fmtNum(data.total) }),
+      dataTable(recCols(), data.rows) +
       `<div class="pager">
-        <button class="btn small" id="rec-prev" ${data.page <= 1 ? "disabled" : ""}>上一页</button>
-        <span>${data.page} / ${pages}</span>
-        <button class="btn small" id="rec-next" ${data.page >= pages ? "disabled" : ""}>下一页</button>
-        <span style="margin-inline-start:auto">排序</span>
+        <button class="btn small" id="rec-prev" ${data.page <= 1 ? "disabled" : ""}>${tr("common.prev")}</button>
+        <span>${fmtNum(data.page)} / ${fmtNum(pages)}</span>
+        <button class="btn small" id="rec-next" ${data.page >= pages ? "disabled" : ""}>${tr("common.next")}</button>
+        <span style="margin-inline-start:auto">${tr("common.sort")}</span>
         <select id="rec-sort">${["stat_date","revenue","viewers","payers","episode_cost","cycle_days","rework_rounds","comments"]
-          .map(s => `<option ${s === state.recSort ? "selected" : ""}>${s}</option>`).join("")}</select>
-        <select id="rec-order"><option value="desc" ${state.recOrder === "desc" ? "selected" : ""}>降序</option>
-          <option value="asc" ${state.recOrder === "asc" ? "selected" : ""}>升序</option></select>
+          .map(s => `<option value="${s}" ${s === state.recSort ? "selected" : ""}>${tr("field." + s)}</option>`).join("")}</select>
+        <select id="rec-order"><option value="desc" ${state.recOrder === "desc" ? "selected" : ""}>${tr("common.desc")}</option>
+          <option value="asc" ${state.recOrder === "asc" ? "selected" : ""}>${tr("common.asc")}</option></select>
       </div>`);
     bindTableRows(box, data.rows, r => openRecord(r.record_id));
     $("#rec-prev").addEventListener("click", () => { state.recPage--; loadRecords(); });
@@ -358,70 +397,96 @@ async function loadRecords() {
     $("#rec-sort").addEventListener("change", e => { state.recSort = e.target.value; state.recPage = 1; loadRecords(); });
     $("#rec-order").addEventListener("change", e => { state.recOrder = e.target.value; state.recPage = 1; loadRecords(); });
   } catch (err) {
-    box.innerHTML = tableCard("明细记录", "", `<div class="empty-hint">加载失败：${esc(err.message)}</div>`);
+    box.innerHTML = tableCard(tr("records.title"), "", `<div class="empty-hint">${tr("records.load_fail", { msg: esc(err.message) })}</div>`);
   }
 }
 /* ---------- 记录详情抽屉（39 字段 + 版本时间线 + 关联预警） ---------- */
-const FIELD_LABELS = {
-  record_id:"记录ID", stat_date:"统计日期", drama_id:"剧目ID", drama_name:"剧目名称", genre:"题材",
-  lang_code:"语种代码", lang_name:"语种", market:"目标市场", currency:"币种", episode:"集数",
-  version_id:"版本号", inbound_date:"入库日期", planned_launch_date:"计划上线", actual_launch_date:"实际上线",
-  cycle_days:"本地化周期(天)", supplier_id:"供应商", translator_id:"译员", dubber_id:"配音演员",
-  trans_words:"翻译字数", dub_minutes:"配音时长(分)", labor_hours:"投入工时(h)", outsource_cost:"外采成本",
-  episode_cost:"单集成本", trans_result:"翻译验收", rework_rounds:"返修轮次", dub_result:"配音验收",
-  review_status:"审核状态", reject_reason:"驳回原因", review_hours:"审核耗时(h)", launch_status:"上线状态",
-  viewers:"播放人数", complete_viewers:"完播人数", payers:"付费人数", revenue:"当日收入",
-  comments:"评论数", sentiment:"情感均值", delay_minutes:"数据延迟(分)", anomaly_type:"异常类型", anomaly_flag:"异常标记",
-};
+const FIELD_KEYS = [
+  "record_id","stat_date","drama_id","drama_name","genre",
+  "lang_code","lang_name","market","currency","episode",
+  "version_id","inbound_date","planned_launch_date","actual_launch_date",
+  "cycle_days","supplier_id","translator_id","dubber_id",
+  "trans_words","dub_minutes","labor_hours","outsource_cost",
+  "episode_cost","trans_result","rework_rounds","dub_result",
+  "review_status","reject_reason","review_hours","launch_status",
+  "viewers","complete_viewers","payers","revenue",
+  "comments","sentiment","delay_minutes","anomaly_type","anomaly_flag",
+];
+/* 字段值展示：枚举/题材/市场等走 te；剧目名/语种名走别名映射；ID/日期保持原值 */
+function fieldValueText(k, v, rec) {
+  if (v == null) return "—";
+  if (k === "drama_name") return I18n.dramaName(rec.drama_id, v);
+  if (k === "lang_name") return tr("lang." + rec.lang_code);
+  return te(v);
+}
 async function openRecord(recordId) {
   try {
     const d = await api("/records/" + encodeURIComponent(recordId));
     const rec = d.record;
-    const fields = Object.keys(FIELD_LABELS).map(k => `
-      <div class="fg-item"><b>${FIELD_LABELS[k]}</b><span>${rec[k] == null ? "—" : esc(rec[k])}</span></div>`).join("");
+    const fields = FIELD_KEYS.map(k => `
+      <div class="fg-item"><b>${tr("field." + k)}</b><span>${esc(fieldValueText(k, rec[k], rec))}</span></div>`).join("");
     const tl = dataTable([
-      { key:"stat_date", label:"日期" }, { key:"viewers", label:"播放", num:true },
-      { key:"payers", label:"付费", num:true }, { key:"revenue", label:"收入", num:true },
-      { key:"review_status", label:"审核", pill:true }, { key:"launch_status", label:"上线", pill:true },
+      { key:"stat_date", label:tr("field.stat_date") }, { key:"viewers", label:tr("field.viewers"), num:true },
+      { key:"payers", label:tr("field.payers"), num:true }, { key:"revenue", label:tr("field.revenue"), num:true },
+      { key:"review_status", label:tr("field.review_status"), pill:true }, { key:"launch_status", label:tr("field.launch_status"), pill:true },
     ], d.timeline);
     $("#drawer").innerHTML = `
-      <button class="close-x" title="关闭">×</button>
-      <h2>${esc(rec.drama_name)} · ${esc(rec.version_id)}</h2>
+      <button class="close-x" title="${tr("common.close")}">×</button>
+      <h2>${esc(I18n.dramaName(rec.drama_id, rec.drama_name))} · <bdi>${esc(rec.version_id)}</bdi></h2>
       <div class="drawer-sub">${esc(rec.record_id)} · ${esc(rec.stat_date)} · source=${esc(rec.source || "import")}</div>
       <div class="field-grid">${fields}</div>
-      <div class="drawer-section-title">版本状态时间线（${d.timeline.length} 天）</div>${tl}
-      <div class="drawer-section-title">关联预警</div>
-      ${d.alerts.length ? dataTable([{ key:"alert_id", label:"编号" }, { key:"rule_code", label:"规则" },
-        { key:"severity", label:"等级" }, { key:"status", label:"状态" }], d.alerts)
-        : `<div class="empty-hint">暂无关联预警（规则引擎 M5 启用）</div>`}`;
+      <div class="drawer-section-title">${tr("drawer.timeline", { n: fmtNum(d.timeline.length) })}</div>${tl}
+      <div class="drawer-section-title">${tr("drawer.alerts")}</div>
+      ${d.alerts.length ? dataTable([{ key:"alert_id", label:tr("col.alert_id") }, { key:"rule_code", label:tr("col.rule") },
+        { key:"severity", label:tr("col.severity") }, { key:"status", label:tr("col.status") }], d.alerts)
+        : `<div class="empty-hint">${tr("drawer.no_alerts")}</div>`}`;
     $("#drawer").hidden = false; $("#drawer-mask").hidden = false;
     $("#drawer .close-x").addEventListener("click", closeDrawer);
-  } catch (err) { toast("记录加载失败：" + err.message, "bad"); }
+  } catch (err) { toast(tr("toast.record_fail", { msg: err.message }), "bad"); }
 }
 /* 版本级表格行 → 解析版本号 → 取该版本最新一条记录 → 抽屉 */
 async function openVersion(versionId) {
-  const m = /^([A-Z]\d+)-([A-Z]{2})-(\d+)$/.exec(versionId || "");
-  if (!m) { toast("无法解析版本号：" + versionId, "bad"); return; }
+  const m = /^([A-Z]\d+)-([A-Z]{2})-(\d{1,3})$/.exec(versionId || "");
+  if (!m) { toast(tr("toast.bad_version", { id: versionId }), "bad"); return; }
   try {
     const p = { ...filterParams(), drama:m[1], lang:m[2], e1:+m[3], e2:+m[3], page:1, size:1, sort:"stat_date", order:"desc" };
     const d = await api("/records", p);
     if (d.rows.length) openRecord(d.rows[0].record_id);
-    else toast("该版本在当前日期窗口内无记录，可放宽日期筛选", "bad");
-  } catch (err) { toast("下钻失败：" + err.message, "bad"); }
+    else toast(tr("toast.no_window_records"), "bad");
+  } catch (err) { toast(tr("toast.drill_fail", { msg: err.message }), "bad"); }
 }
 function closeDrawer() { $("#drawer").hidden = true; $("#drawer-mask").hidden = true; }
 
+/* ---------- 语言切换全量重渲染（I18n.setLocale 回调，不刷新页面） ---------- */
+function rerenderAll() {
+  renderNav(); renderFilterBar(); renderChips();
+  $("#board-title").textContent = tr("nav." + state.board);
+  $("#board-sub").textContent = tr("nav." + state.board + ".sub");
+  if (state.meta) $("#metric-version").textContent = tr("app.metric", {
+    v: state.meta.metric_version,
+    records: fmtNum(state.meta.counts.records),
+    versions: fmtNum(state.meta.counts.versions) });
+  loadBoard();
+  if (typeof Live !== "undefined") Live.refreshTexts();
+}
 /* ---------- 初始化 ---------- */
 async function init() {
   try {
+    await I18n.init();                          // M4：先加载字典（?lang= > localStorage > zh-CN）
+    const sel = $("#ui-lang");
+    sel.innerHTML = I18N_LOCALES.map(l => `<option value="${l.code}">${l.name}</option>`).join("");
+    sel.value = I18n.locale;
+    sel.addEventListener("change", () => I18n.setLocale(sel.value));
     state.meta = await api("/meta");
-    $("#metric-version").textContent =
-      `口径 ${state.meta.metric_version} · ${fmtNum(state.meta.counts.records)} 条记录 / ${fmtNum(state.meta.counts.versions)} 个版本`;
+    $("#metric-version").textContent = tr("app.metric", {
+      v: state.meta.metric_version,
+      records: fmtNum(state.meta.counts.records),
+      versions: fmtNum(state.meta.counts.versions) });
     const sync = await api("/sync/status");
     const imp = (sync.sources || []).find(s => s.source === "import");
-    $("#sync-time").textContent = "最近同步 " + (imp ? imp.created_at : "—");
+    $("#sync-time").textContent = tr("app.sync", { time: imp ? fmtDateTime(imp.created_at) : "—" });
   } catch (err) {
-    toast("初始化失败：" + err.message, "bad"); return;
+    toast(tr("toast.init_fail", { msg: err.message }), "bad"); return;
   }
   readHash();
   renderNav(); renderFilterBar(); renderChips();

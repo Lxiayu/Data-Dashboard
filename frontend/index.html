@@ -12,32 +12,31 @@
   <div class="logo">
     <span class="logo-mark"></span>
     <div class="logo-text">
-      <b>短剧出海 · 本地化运营看板</b>
+      <b data-i18n="app.title_short">短剧出海 · 本地化运营看板</b>
       <small id="metric-version">口径版本加载中…</small>
     </div>
   </div>
   <div class="top-right">
-    <span id="sync-time" class="sync-time" title="最近成功同步时间">同步时间 —</span>
-    <span id="live-badge" class="live-badge off" title="SSE 实时通道状态">实时流 · 连接中</span>
-    <span id="sim-badge" class="sim-badge" hidden title="数据模拟器运行中">模拟流运行中</span>
-    <select id="ui-lang" disabled title="9 种界面语言切换将在 M4 启用">
-      <option>简体中文</option>
-    </select>
-    <button id="btn-entry" class="btn primary" title="打开录入表单（POST /api/records）">录入数据</button>
+    <span id="sync-time" class="sync-time" data-i18n-title="app.sync_title">同步时间 —</span>
+    <span id="live-badge" class="live-badge off" data-i18n-title="live.badge_title" data-i18n="live.connecting">实时流 · 连接中</span>
+    <span id="sim-badge" class="sim-badge" hidden data-i18n-title="sim.badge_title" data-i18n="sim.badge">模拟流运行中</span>
+    <span class="lang-globe" aria-hidden="true">🌐</span>
+    <select id="ui-lang" data-i18n-title="app.lang_title" data-i18n-aria="app.lang_title"></select>
+    <button id="btn-entry" class="btn primary" data-i18n-title="entry.btn_title" data-i18n="entry.button">录入数据</button>
   </div>
 </header>
 
 <div id="layout">
-  <nav id="sidenav" aria-label="九大看板导航"></nav>
+  <nav id="sidenav" data-i18n-aria="nav.aria"></nav>
 
   <main id="main">
-    <section id="filterbar" aria-label="全局筛选"></section>
-    <div id="chips" class="chips" aria-label="已选筛选"></div>
+    <section id="filterbar" data-i18n-aria="filter.aria"></section>
+    <div id="chips" class="chips" data-i18n-aria="filter.chips_aria"></div>
     <div id="board-head">
       <h1 id="board-title"></h1>
       <p id="board-sub"></p>
     </div>
-    <div id="quality-banner" class="quality-banner" hidden>
+    <div id="quality-banner" class="quality-banner" hidden data-i18n="quality.banner">
       数据质量异常：存在延迟 &gt; 2 小时的记录占比超过 1%，经营建议暂缓决策（BRD 数据质量优先）。
     </div>
     <section id="kpis" class="kpi-row"></section>
@@ -46,28 +45,29 @@
     <section id="records-explorer"></section>
   </main>
 
-  <aside id="stream-panel" aria-label="实时数据流">
+  <aside id="stream-panel" data-i18n-aria="live.panel_title">
     <div class="stream-head">
-      <span>实时数据流</span>
+      <span data-i18n="live.panel_title">实时数据流</span>
       <span class="stream-tools">
-        <button id="btn-sim" class="btn small" title="启动/停止演示数据流（3 秒/条）">▶ 模拟流</button>
-        <button id="btn-stream-toggle" class="btn small" title="折叠面板">⟩</button>
+        <button id="btn-sim" class="btn small" data-i18n-title="sim.btn_title">▶ 模拟流</button>
+        <button id="btn-stream-toggle" class="btn small" data-i18n-title="live.collapse">⟩</button>
       </span>
     </div>
     <div id="stream-list" class="stream-list">
-      <div class="stream-placeholder">等待新数据…<br>可点「▶ 模拟流」演示实时写入，<br>或点顶栏「录入数据」手动提交。</div>
+      <div class="stream-placeholder" data-i18n-html="live.placeholder">等待新数据…<br>可点「▶ 模拟流」演示实时写入，<br>或点顶栏「录入数据」手动提交。</div>
     </div>
   </aside>
 </div>
 
-<button id="stream-reopen" class="btn small" hidden title="展开实时数据流">实时流 ⟨</button>
+<button id="stream-reopen" class="btn small" hidden data-i18n-title="live.reopen_title" data-i18n="live.reopen">实时流 ⟨</button>
 <footer id="ticker" hidden><div class="ticker-track" id="ticker-track"></div></footer>
 
 <div id="drawer-mask" hidden></div>
-<aside id="drawer" hidden aria-label="记录详情"></aside>
+<aside id="drawer" hidden data-i18n-aria="drawer.aria"></aside>
 <div id="toast-root"></div>
 
 <script src="vendor/echarts.min.js"></script>
+<script src="js/i18n.js"></script>
 <script src="js/core.js"></script>
 <script src="js/charts.js"></script>
 <script src="js/boards.js"></script>

@@ -41,10 +41,13 @@ function getEl(id) {
 }
 const documentStub = {
   body: new El("body"),
+  documentElement: new El("html"),
+  title: "",
   querySelector(sel) {
     if (sel.startsWith("#")) return getEl(sel.slice(1));
     return new El("div");
   },
+  querySelectorAll() { return []; },
   getElementById(id) { return getEl(id); },
   createElement(tag) { return new El(tag); },
   addEventListener() {},
@@ -80,25 +83,32 @@ const sandbox = {
   requestAnimationFrame: () => {},
   setTimeout, clearTimeout, console, URLSearchParams, Intl, fetch,
   echarts: echartsStub,
-  location: { hash: "" },
+  location: { hash: "", search: "" },
   history: { replaceState() {} },
   sessionStorage: { setItem() {}, getItem() { return null; } },
+  localStorage: { setItem() {}, getItem() { return null; } },
 };
 sandbox.window.matchMedia = sandbox.matchMedia;
 vm.createContext(sandbox);
-for (const f of ["core.js", "charts.js", "boards.js", "live.js"]) {
+for (const f of ["i18n.js", "core.js", "charts.js", "boards.js", "live.js"]) {
   vm.runInContext(fs.readFileSync(path.join(ROOT, "frontend/js", f), "utf8"), sandbox, { filename: f });
 }
 
 (async () => {
   const boards = ["home", "trans", "dub", "version", "review", "launch", "effect", "res", "alerts"];
   let fail = 0;
+  // M4：加载 zh-CN 字典（文件系统直读，模拟浏览器 fetch i18n/*.json）
+  try {
+    sandbox.__readJson = async p => JSON.parse(fs.readFileSync(path.join(ROOT, "frontend", p), "utf8"));
+    await vm.runInContext(`I18n.fetchJson = __readJson; I18n.init()`, sandbox);
+    console.log("I18N init OK (locale=" + vm.runInContext("I18n.locale", sandbox) + ")");
+  } catch (err) { fail++; console.error("I18N FAIL:", err.message); }
   for (const b of boards) {
     try {
       const res = await fetch(`${BASE}/api/dashboard/${b}`);
       const data = await res.json();
       sandbox.__board = b; sandbox.__data = data;
-      vm.runInContext("renderKpis(__data.kpis); Boards.render(__board, __data);", sandbox);
+      vm.runInContext("state.board = __board; renderKpis(__data.kpis); Boards.render(__board, __data);", sandbox);
       console.log(`RENDER ${b.padEnd(8)} OK  (charts setOption 累计 ${setOptionCount})`);
     } catch (err) {
       fail++;
@@ -130,7 +140,7 @@ for (const f of ["core.js", "charts.js", "boards.js", "live.js"]) {
       const list = document.querySelector("#stream-list");
       if (list.children.length !== 2) throw new Error("面板条数错误: " + list.children.length);
       if (!list.children[0].className.includes("dim")) throw new Error("窗口外记录未淡显");
-      if (Live.eventType(recIn) !== "效果") throw new Error("事件类型判定错误");
+      if (Live.eventType(recIn) !== "effect") throw new Error("事件类型判定错误");
       Live.renderTicker();
       if (Live.tickerItems.length !== 2) throw new Error("跑马灯条数错误");
       for (let i = 0; i < 60; i++) Live.pushPanel({ ...recIn, record_id:"X"+i }, "api");

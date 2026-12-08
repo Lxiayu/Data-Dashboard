@@ -34,15 +34,19 @@ backend/            FastAPI 后端
 scripts/            检查与验收脚本
   verify_m1.py      M1 验收（A01–A04，11 项）
   verify_m3.py      M3 验收（U2/U3：写入/SSE/模拟器，19 项，自动清理测试数据）
+  verify_m4.js      M4 验收（U4：9 语言覆盖率/无残留中文/RTL/Intl，40 项）
   smoke_frontend.js 前端无头冒烟（九看板渲染 + 筛选联动 + 实时面板/跑马灯）
+  extract_i18n_keys.js 提取代码中使用的 i18n 键（字典维护辅助）
 data/               运行数据（SQLite 库、导入报告；git 忽略，可重新生成）
 frontend/           原生 HTML/CSS/JS 单页应用（无构建步骤）
   index.html        SPA 壳（顶栏/左导航/筛选栏/图表网格/抽屉）
   css/app.css       设计令牌 + 九看板独立主题 + 轻玻璃拟态
+  js/i18n.js        九语言引擎（tr/te/剧目别名、?lang= 覆盖、localStorage、RTL）（M4）
   js/core.js        状态/路由/筛选/chip/KPI countUp/记录抽屉
-  js/charts.js      ECharts 封装（主题色实时读 CSS 变量，点击联动筛选）
+  js/charts.js      ECharts 封装（主题色实时读 CSS 变量，点击联动筛选，RTL 镜像）
   js/boards.js      九看板渲染器（§6.1–6.9）
   js/live.js        SSE 客户端 / 滚动面板 / 跑马灯 / 录入表单 / 模拟流开关（M3）
+  i18n/*.json       9 语言字典（zh-CN/en/fr/es/pt/ar/th/vi/id，各 484 键）
   vendor/echarts.min.js  Apache ECharts 5.5.1（本地 vendored，离线可用）
 ```
 
@@ -83,6 +87,28 @@ KPI 强调色、图表系列渐变同步变化（轻玻璃拟态基底不变）�
 - **验收**：`uv run python scripts/verify_m3.py`（19 项，含 SSE 推送时延/缺口补发/模拟器，
   结束自动清理测试数据）；`node scripts/smoke_frontend.js`（含实时面板/跑马灯路径）。
 
+## 多语言界面（M4）
+
+- **9 种界面语言**：简体中文 / English / Français / Español / Português / العربية（RTL）/
+  ไทย / Tiếng Việt / Bahasa Indonesia。顶栏 🌐 下拉以原生语言名显示；
+  选择持久化到 localStorage，`?lang=ar` 参数可覆盖；切换即时生效不刷新页面。
+- **字典**：`frontend/i18n/{code}.json` 各 484 键（nav/kpi/field/chart/series/enum/
+  drama/form/live/soft/toast…）；缺失键回退 en 字典并控制台告警。
+  翻译函数命名 `tr()`（避免与图表主题局部变量 `t` 遮蔽），数据枚举经 `te()` 翻译。
+- **数据值翻译**：API 返回的中文枚举（验收/审核/上线状态、驳回原因、题材、市场、
+  异常类型、主题）走 `enum.*` 键；KPI 标签/提示按 `kpi.{board}.{key}` 取字典；
+  剧目名中文界面保留原名，其他语言显示英文别名（`drama.D01…D10`）。
+  表单选项/筛选器的 `value` 保持中文原值（API 契约不变），仅显示文本翻译。
+- **本地化格式**：`Intl.NumberFormat(locale)` 千分位/小数位（阿拉伯语使用阿拉伯数字）；
+  金额统一人民币口径，仅展示格式本地化（`Intl` CNY，不做汇率换算）；
+  同步时间 `Intl.DateTimeFormat`；版本号/ID/日期保持 LTR（`bdi`/CSS 隔离）。
+- **RTL（阿拉伯语）**：`html[dir=rtl]`，导航/实时面板/抽屉随 flex 逻辑属性自动镜像；
+  ECharts 条形图 yAxis 右置 + xAxis 反向 + 标签左置，环图 legend 换侧，
+  甘特/热力 y 轴右置（时间轴保持 LTR）；跑马灯滚动反向。
+- **界面语言 ≠ 数据语种**：两者独立存储互不联动（§9.6）——界面选阿拉伯语仍可筛选英语版本数据。
+- **验收**：`node scripts/verify_m4.js`（40 项：9 字典键集一致且覆盖代码全部用键、
+  9 语言 × 9 看板 + 抽屉/录入表单/实时区渲染无残留中文与键名、ar RTL 断言、Intl 格式）。
+
 ## 关键口径
 
 - 粒度：日期 × 剧目 × 语种 × 集数（24,000 行 / 800 版本 / 8 语种 / 10 剧目 / 30 天）。
@@ -97,5 +123,5 @@ KPI 强调色、图表系列渐变同步变化（轻玻璃拟态基底不变）�
 - [x] M1 建库 + Excel 导入 + 对账通过（A01–A04）
 - [x] M2 九看板只读 API + 前端页面 + 筛选下钻 + 九看板独立配色主题
 - [x] M3 写入 API + SSE + 滚动面板/跑马灯 + 录入表单/模拟器（U2/U3）
-- [ ] M4 九语言 i18n + RTL
+- [x] M4 九语言 i18n + RTL + Intl 本地化格式（U4）
 - [ ] M5 预警引擎 R1–R7 + 验收 A01–A10 / U1–U6
