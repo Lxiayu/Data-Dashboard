@@ -1,0 +1,22 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+
+# uv
+# uv.lock 应提交以锁定依赖
+
+# 运行数据（SQLite 库与导入报告，可由 xlsx 重新导入生成）
+data/
+
+# 系统/IDE
+Thumbs.db
+Desktop.ini
+.vscode/
+.idea/
+
+# 临时文件
+_part*.md
+_enc_test.md
+*.tmp
