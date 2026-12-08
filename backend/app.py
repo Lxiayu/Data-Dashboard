@@ -13,7 +13,7 @@ from fastapi import Body, FastAPI, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import db, metrics, realtime
+from . import alerts, db, metrics, realtime
 from .schemas import (
     DUB_RESULTS,
     LANG_CODES,
@@ -24,11 +24,29 @@ from .schemas import (
 )
 
 
+async def _daily_reevaluate():
+    """每日 00:05 全量复核（§11.2）。"""
+    from datetime import timedelta
+    while True:
+        now = datetime.now()
+        nxt = now.replace(hour=0, minute=5, second=0, microsecond=0)
+        if nxt <= now:
+            nxt += timedelta(days=1)
+        await asyncio.sleep((nxt - now).total_seconds())
+        try:
+            await asyncio.to_thread(alerts.run_full)
+        except Exception as exc:  # pragma: no cover
+            print(f"[alerts] daily evaluate failed: {exc}")
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     db.init_db()
     realtime.bus.attach_loop(asyncio.get_running_loop())
+    await asyncio.to_thread(alerts.run_full)      # 启动全量评估（M5）
+    daily = asyncio.create_task(_daily_reevaluate())
     yield
+    daily.cancel()
     await realtime.sim.stop()
 
 
@@ -118,6 +136,7 @@ def dashboard(module: str, request: Request):
     f = metrics.Filters.from_params(dict(request.query_params))
     with db.get_conn() as conn:
         data = fn(conn, f)
+        data["advice_frozen"] = alerts.advice_frozen(conn)   # R7 未解除 → 冻结经营建议
     data["module"] = module
     data["filters"] = {"d1": f.d1, "d2": f.d2, "lang": f.lang, "market": f.market,
                        "drama": f.drama, "supplier": f.supplier, "e1": f.e1, "e2": f.e2,
@@ -167,6 +186,93 @@ def create_records(payload=Body(...)):
         raise HTTPException(400, detail={"code": "batch_too_large",
                                          "message": f"单次最多 500 条，收到 {len(items)}"})
     return realtime.append_records(items, source)
+
+
+@app.get("/api/alerts")
+def alerts_list(status: str | None = None, severity: str | None = None,
+                rule: str | None = None, limit: int = 200):
+    """预警列表（第 9 看板台账）。"""
+    with db.get_conn() as conn:
+        return {"alerts": alerts.list_alerts(conn, status, severity, rule, limit)}
+
+
+@app.post("/api/alerts/evaluate")
+def alerts_evaluate():
+    """手动全量评估（演示/验收用；日常由写入增量 + 每日 00:05 驱动）。"""
+    return alerts.run_full()
+
+
+@app.get("/api/alerts/{alert_id}")
+def alert_brief(alert_id: str):
+    """结构化简报：五段式 + 证据 + 下钻参数 + 处置历史（§11.3）。"""
+    with db.get_conn() as conn:
+        data = alerts.brief(conn, alert_id)
+    if data is None:
+        raise HTTPException(404, detail={"code": "not_found", "message": f"预警不存在: {alert_id}"})
+    return data
+
+
+@app.post("/api/alerts/{alert_id}/action")
+def alert_action(alert_id: str, payload: dict = Body(...)):
+    """处置闭环：{action, reason, operator}，理由必填（A09），写 alert_action（A10）。"""
+    action = (payload.get("action") or "").strip()
+    reason = payload.get("reason") or ""
+    operator = (payload.get("operator") or "").strip() or None
+    with db.WRITE_LOCK, db.get_conn() as conn:
+        err, row = alerts.apply_action(conn, alert_id, action, reason, operator)
+    if err == "not_found":
+        raise HTTPException(404, detail={"code": err, "message": f"预警不存在: {alert_id}"})
+    if err == "reason_required":
+        raise HTTPException(422, detail={"code": err, "message": "处置必须填写理由"})
+    if err == "unknown_action":
+        raise HTTPException(400, detail={"code": err, "message": f"未知处置动作: {action}",
+                                         "detail": list(alerts.TRANSITIONS)})
+    if err == "invalid_transition":
+        raise HTTPException(409, detail={"code": err, "message": f"当前状态不允许 {action}"})
+    realtime.bus.publish("alert_updated", {k: row[k] for k in (
+        "alert_id", "rule_code", "severity", "lang_code", "metric_name",
+        "metric_value", "threshold", "sample_n", "status")})
+    return {"ok": True, "alert": row}
+
+
+@app.get("/api/config")
+def config_get():
+    """阈值与口径配置 + 最近变更留痕。"""
+    with db.get_conn() as conn:
+        items = [dict(r) for r in conn.execute(
+            "SELECT key, value, note, updated_at FROM app_config ORDER BY key")]
+        log = [dict(r) for r in conn.execute(
+            "SELECT key, old_value, new_value, operator, created_at FROM config_log "
+            "ORDER BY id DESC LIMIT 50")]
+    return {"config": items, "log": log}
+
+
+@app.put("/api/config")
+def config_put(payload: dict = Body(...)):
+    """阈值变更：写 app_config + config_log 留痕，并触发全量重评估（A10）。"""
+    key = (payload.get("key") or "").strip()
+    value = payload.get("value")
+    operator = (payload.get("operator") or "").strip() or "operator"
+    if value is None or not str(value).strip():
+        raise HTTPException(422, detail={"code": "value_required", "message": "value 不能为空"})
+    value = str(value).strip()
+    with db.WRITE_LOCK, db.get_conn() as conn:
+        row = conn.execute("SELECT value FROM app_config WHERE key=?", [key]).fetchone()
+        if row is None:
+            raise HTTPException(404, detail={"code": "unknown_key", "message": f"未知配置项: {key}"})
+        if key != "metric_version":
+            try:
+                if float(value) < 0:
+                    raise ValueError
+            except ValueError:
+                raise HTTPException(422, detail={"code": "bad_value",
+                                                 "message": "阈值须为非负数字"})
+        conn.execute("UPDATE app_config SET value=?, updated_at=datetime('now','localtime') "
+                     "WHERE key=?", [value, key])
+        conn.execute("INSERT INTO config_log(key, old_value, new_value, operator) VALUES (?,?,?,?)",
+                     [key, row["value"], value, operator])
+    evaluation = alerts.run_full()
+    return {"ok": True, "key": key, "value": value, "evaluation": evaluation}
 
 
 @app.get("/api/stream")

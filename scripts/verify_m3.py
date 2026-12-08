@@ -187,6 +187,7 @@ def main() -> int:
     check("3s 内生成 ≥3 条（0.5s/条）", stt.get("generated", 0) >= 3, f"generated={stt.get('generated')}")
     st, stt = req("POST", "/api/simulator/stop")
     check("模拟器停止", st == 200 and stt.get("running") is False)
+    time.sleep(1.2)   # 排空在途写入（to_thread 中的 append 可能在 cancel 后落库）
     conn = sqlite3.connect(DB, timeout=30)
     n_sim = conn.execute("SELECT COUNT(*) FROM fact_record WHERE source='simulator'").fetchone()[0]
     check("simulator 行已入库", n_sim >= 3, f"rows={n_sim}")

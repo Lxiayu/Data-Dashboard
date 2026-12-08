@@ -272,7 +272,7 @@ async function loadBoard() {
     const data = await api("/dashboard/" + board, filterParams());
     if (state.board !== board) return;        // 快速切换时丢弃过期响应
     state.data = data;
-    $("#quality-banner").hidden = !data.quality_banner;
+    $("#quality-banner").hidden = !(data.quality_banner || data.advice_frozen);
     renderKpis(data.kpis || []);
     Charts.disposeAll();                      // 释放旧实例，防止筛选刷新时泄漏
     Boards.render(board, data);
@@ -437,12 +437,114 @@ async function openRecord(recordId) {
       <div class="field-grid">${fields}</div>
       <div class="drawer-section-title">${tr("drawer.timeline", { n: fmtNum(d.timeline.length) })}</div>${tl}
       <div class="drawer-section-title">${tr("drawer.alerts")}</div>
-      ${d.alerts.length ? dataTable([{ key:"alert_id", label:tr("col.alert_id") }, { key:"rule_code", label:tr("col.rule") },
-        { key:"severity", label:tr("col.severity") }, { key:"status", label:tr("col.status") }], d.alerts)
+      ${d.alerts.length ? `<div id="rec-alerts">${dataTable([{ key:"alert_id", label:tr("col.alert_id") }, { key:"rule_code", label:tr("col.rule") },
+        { key:"severity", label:tr("col.severity"), fmt:v => esc(te(v)) }, { key:"status", label:tr("col.status"), fmt:v => esc(te(v)) }], d.alerts)}</div>`
         : `<div class="empty-hint">${tr("drawer.no_alerts")}</div>`}`;
     $("#drawer").hidden = false; $("#drawer-mask").hidden = false;
     $("#drawer .close-x").addEventListener("click", closeDrawer);
+    if (d.alerts.length) bindTableRows($("#rec-alerts"), d.alerts, r => openAlert(r.alert_id));
   } catch (err) { toast(tr("toast.record_fail", { msg: err.message }), "bad"); }
+}
+/* ---------- 预警简报抽屉（M5：五段式 + 证据 + 下钻 + 处置闭环） ---------- */
+function fmtByKind(v, kind) {
+  if (v == null) return "—";
+  if (kind === "rate") return fmtNum(v * 100, 1) + "%";
+  if (kind === "money") return fmtMoney(v);
+  if (kind === "days") return fmtNum(v, 1);
+  if (kind === "ratio") return fmtNum(v, 2) + "×";
+  return fmtNum(v, 0);
+}
+/* 证据行名称：metric.* / field.* 字典优先，其余走 te()（枚举/日期原样） */
+function evName(name) {
+  if (I18n.has("metric." + name)) return tr("metric." + name);
+  if (I18n.has("field." + name)) return tr("field." + name);
+  return te(name);
+}
+function alertScope(a) {
+  const parts = [];
+  if (a.lang_code) parts.push(tr("lang." + a.lang_code));
+  if (a.drama_id) parts.push(I18n.dramaName(a.drama_id, a.drama_id));
+  if (a.version_id) parts.push(a.version_id);
+  return parts.length ? parts.join(" · ") : tr("brief.global");
+}
+async function openAlert(alertId) {
+  try {
+    const d = await api("/alerts/" + encodeURIComponent(alertId));
+    const a = d.alert;
+    const secs = d.sections.map(s => {
+      const p = { ...s.params };
+      if (s.id === "situation") {
+        p.rule = tr("rule." + p.rule); p.metric = tr("metric." + p.metric);
+        p.scope = alertScope(a);
+        p.value = fmtByKind(p.value, p.kind); p.threshold = fmtByKind(p.threshold, p.kind);
+        p.n = fmtNum(p.n);
+      }
+      return `<div class="brief-sec"><b>${tr("brief.sec." + s.id)}</b><p>${esc(tr(s.key, p))}</p></div>`;
+    }).join("");
+    const ev = d.evidence.map(r =>
+      `<div class="ev-row"><span>${esc(evName(r.name))}</span><b>${esc(fmtByKind(r.n, r.kind))}</b></div>`).join("");
+    const recs = (d.records || []).map(id =>
+      `<button class="btn small rec-chip" data-id="${esc(id)}"><bdi>${esc(id)}</bdi></button>`).join("");
+    const hist = d.history.length ? dataTable([
+      { key:"created_at", label:tr("col.time"), fmt:v => `<bdi>${esc(fmtDateTime(v))}</bdi>` },
+      { key:"action", label:tr("col.status"), fmt:v => esc(tr("action." + v)) },
+      { key:"operator", label:tr("action.operator") }, { key:"reason", label:tr("action.reason") },
+    ], d.history) : `<div class="empty-hint">${tr("brief.no_history")}</div>`;
+    const actions = d.actions.length ? `
+      <div class="drawer-section-title">${tr("action.title")}</div>
+      <form id="alert-action-form" class="alert-action-form">
+        <div class="aa-row">
+          <select id="aa-action">${d.actions.map(x => `<option value="${x}">${tr("action." + x)}</option>`).join("")}</select>
+          <input id="aa-operator" placeholder="${tr("action.operator")}" value="operator">
+        </div>
+        <textarea id="aa-reason" required placeholder="${tr("action.reason_ph")}" rows="2"></textarea>
+        <button type="submit" class="btn primary">${tr("action.submit")}</button>
+      </form>` : "";
+    $("#drawer").innerHTML = `
+      <button class="close-x" title="${tr("common.close")}">×</button>
+      <h2>${esc(tr("rule." + a.rule_code))} · <bdi>${esc(a.alert_id)}</bdi></h2>
+      <div class="drawer-sub">${esc(alertScope(a))} · ${esc(te(a.severity))} · ${esc(te(a.status))}
+        · ${esc(tr("col.window"))}: <bdi>${esc(a.window_start || "—")} → ${esc(a.window_end || "—")}</bdi></div>
+      ${secs}
+      <div class="drawer-section-title">${tr("brief.evidence")}</div>
+      <div class="ev-list">${ev || `<div class="empty-hint">${tr("common.empty")}</div>`}</div>
+      <div class="brief-drill">
+        <button class="btn small" id="aa-drill">${tr("brief.drill")}</button>
+        ${recs ? `<span class="rec-chips">${recs}</span>` : ""}
+      </div>
+      ${actions}
+      <div class="drawer-section-title">${tr("brief.history")}</div>${hist}`;
+    $("#drawer").hidden = false; $("#drawer-mask").hidden = false;
+    $("#drawer .close-x").addEventListener("click", closeDrawer);
+    /* 数字下钻：简报筛选参数 → 全局筛选 + 明细浏览器（A08） */
+    $("#aa-drill").addEventListener("click", () => {
+      const f = state.filters, dr = d.drill || {};
+      if (dr.d1) f.d1 = dr.d1;
+      if (dr.d2) f.d2 = dr.d2;
+      f.lang = dr.lang ? [dr.lang] : []; f.drama = dr.drama ? [dr.drama] : [];
+      f.status = dr.status || "";
+      f.e1 = dr.episode != null ? String(dr.episode) : "";
+      f.e2 = dr.episode != null ? String(dr.episode) : "";
+      closeDrawer(); applyFilters(); renderFilterBar();
+      $("#records-explorer").scrollIntoView({ behavior: "smooth" });
+    });
+    $("#drawer").querySelectorAll(".rec-chip").forEach(b =>
+      b.addEventListener("click", () => openRecord(b.dataset.id)));
+    const form = $("#alert-action-form");
+    if (form) form.addEventListener("submit", async e => {
+      e.preventDefault();
+      const reason = $("#aa-reason").value.trim();
+      if (!reason) { toast(tr("action.reason_required"), "bad"); return; }
+      try {
+        await postJSON("/alerts/" + encodeURIComponent(alertId) + "/action", {
+          action: $("#aa-action").value, reason,
+          operator: $("#aa-operator").value.trim() || "operator" });
+        toast(tr("action.done"));
+        openAlert(alertId);
+        if (state.board === "alerts") loadBoard();
+      } catch (err) { toast(tr("action.fail", { msg: err.message }), "bad"); }
+    });
+  } catch (err) { toast(tr("toast.alert_fail", { msg: err.message }), "bad"); }
 }
 /* 版本级表格行 → 解析版本号 → 取该版本最新一条记录 → 抽屉 */
 async function openVersion(versionId) {

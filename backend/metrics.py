@@ -502,7 +502,7 @@ def board_alerts(c: sqlite3.Connection, f: Filters) -> dict:
     last = c.execute("SELECT source, ok, rows, delay_minutes, message, created_at FROM sync_log ORDER BY id DESC LIMIT 1").fetchone()
     kpis = [
         kpi("open_alerts", "未处置预警数", sum(x["n"] for x in sev), "条",
-            "预警引擎 M5 启用后实时触发；当前为台账存量"),
+            "R1–R7 规则引擎实时触发；写入后增量评估 + 每日 00:05 全量复核"),
         kpi("closure", "预警闭环率", ratio(closed["cl"], closed["tot"]), "%",
             "已处置 ÷ 触发总数", closed["cl"], closed["tot"]),
         kpi("availability", "数据可用率", ratio(q["ok"], q["n"]), "%",
@@ -528,10 +528,12 @@ def board_alerts(c: sqlite3.Connection, f: Filters) -> dict:
         WHERE {fw} AND anomaly_flag='是' GROUP BY 1 ORDER BY records DESC""", fa))
     syncs = rows_dicts(c.execute("SELECT source, ok, rows, delay_minutes, message, created_at FROM sync_log ORDER BY id DESC LIMIT 20"))
     alerts = rows_dicts(c.execute("SELECT * FROM alert ORDER BY COALESCE(last_seen, first_seen) DESC LIMIT 100"))
+    r7_open = c.execute("SELECT 1 FROM alert WHERE rule_code='R7' "
+                        "AND status IN ('open','accepted','in_progress') LIMIT 1").fetchone()
     return {"kpis": kpis, "severity": sev, "charts": {"delay_hist": delay_hist,
             "missing": missing, "anomalies": anomalies, "syncs": syncs}, "alerts": alerts,
-            "quality_banner": bool((q["over120"] or 0) / max(q["n"], 1) > 0.01),
-            "engine_note": "规则引擎（R1–R7）与处置闭环在 M5 启用；本页当前展示数据质量实测与注入异常标记。"}
+            "quality_banner": bool((q["over120"] or 0) / max(q["n"], 1) > 0.01) or r7_open is not None,
+            "engine_note": "规则引擎 R1–R7 已启用：写入后增量评估 + 每日 00:05 全量复核；点击台账行查看五段式简报并处置。"}
 
 
 # ---------------------------------------------------------------- 明细与下钻
@@ -560,7 +562,10 @@ def record_detail(c: sqlite3.Connection, record_id: str) -> dict | None:
     timeline = rows_dicts(c.execute("""SELECT stat_date, viewers, payers, revenue, review_status,
         launch_status, comments, sentiment FROM fact_record WHERE version_id=?
         ORDER BY stat_date""", [rec["version_id"]]))
-    alerts = rows_dicts(c.execute("SELECT * FROM alert WHERE version_id=?", [rec["version_id"]]))
+    alerts = rows_dicts(c.execute("""SELECT * FROM alert WHERE version_id=?
+        OR (version_id IS NULL AND lang_code=? AND status IN ('open','accepted','in_progress'))
+        ORDER BY COALESCE(last_seen, first_seen) DESC LIMIT 20""",
+                                  [rec["version_id"], rec["lang_code"]]))
     return {"record": rec, "timeline": timeline, "alerts": alerts}
 
 

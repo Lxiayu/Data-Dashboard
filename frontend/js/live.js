@@ -18,7 +18,7 @@ async function postJSON(path, body) {
 
 const Live = {
   es: null, lastSeq: 0, retryIdx: 0, retries: [1000, 2000, 5000, 10000],
-  pollTimer: null, refreshTimer: null, tickerTimer: null,
+  pollTimer: null, refreshTimer: null, tickerTimer: null, alertRefresh: null,
   /* M4：面板/跑马灯存原始记录，语言切换时按新字典重渲染 */
   panelItems: [], tickerItems: [], hovering: false, simRunning: false, alertCount: 0,
   connected: false, lastSyncText: "—",
@@ -110,7 +110,15 @@ const Live = {
       if (!b) { b = document.createElement("span"); b.className = "badge"; nav.appendChild(b); }
       b.textContent = this.alertCount;
     }
-    if (a.severity === "high") toast(tr("alert.high_toast", { rule: a.rule_code || "", metric: a.metric_name || "" }), "bad");
+    if (a.severity === "high") toast(tr("alert.high_toast", {
+      rule: a.rule_code || "",
+      metric: a.metric_name && I18n.has("metric." + a.metric_name) ? tr("metric." + a.metric_name) : (a.metric_name || ""),
+    }), "bad");
+    /* M5：预警看板在屏时防抖重拉台账（alert_new / alert_updated 共用） */
+    if (state.board === "alerts") {
+      clearTimeout(this.alertRefresh);
+      this.alertRefresh = setTimeout(() => loadBoard(), 1500);
+    }
   },
 
   /* ---------- 新记录处理（§7.3 / §8.4） ---------- */

@@ -152,6 +152,16 @@ CREATE TABLE IF NOT EXISTS app_config (
   updated_at TEXT DEFAULT (datetime('now','localtime')),
   note       TEXT
 );
+
+-- 阈值/口径变更留痕（M5，验收 A10）
+CREATE TABLE IF NOT EXISTS config_log (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  key        TEXT NOT NULL,
+  old_value  TEXT,
+  new_value  TEXT,
+  operator   TEXT,
+  created_at TEXT DEFAULT (datetime('now','localtime'))
+);
 """
 
 # 默认配置（阈值/口径版本，改动留痕；设计文档 §11.1）
@@ -163,6 +173,21 @@ DEFAULT_CONFIG = {
     "review_pass_floor": ("0.9", "R1 审核通过率下限"),
     "negative_ratio_alert": ("0.25", "R6 负向评论占比阈值"),
     "sync_delay_alert_minutes": ("120", "R7 数据延迟阈值（分钟）"),
+    # M5 规则引擎补充阈值（§11.1）
+    "r1_min_submissions": ("20", "R1 单日最小提交样本"),
+    "r1_consecutive_days": ("2", "R1 连续低于阈值天数"),
+    "r2_drop_pp": ("0.10", "R2 一次通过率环比降幅阈值（百分点）"),
+    "r2_min_sample": ("30", "R2 两窗最小交付样本"),
+    "r2_window_days": ("14", "R2 环比窗口长度（天）"),
+    "r3_cycle_days": ("10", "R3 平均周期阈值（天）"),
+    "r3_backlog_days": ("3", "R3 待审积压阈值（天产能）"),
+    "r3_review_capacity_per_day": ("8", "R3 审校日产能默认值（审校日历未接入时的近似口径）"),
+    "r4_min_rework": ("2", "R4 最小返修轮次"),
+    "r5_min_cost": ("50000", "R5 两窗合计成本下限（元）"),
+    "r5_window_days": ("15", "R5 成熟窗口长度（天）"),
+    "r6_min_comments": ("200", "R6 最小有效评论数"),
+    "r6_negative_sentiment": ("0.4", "R6 负向判定情感分上限（近似口径）"),
+    "r7_missing_ratio": ("0.01", "R7 延迟/状态缺失占比阈值"),
 }
 
 
@@ -194,6 +219,12 @@ def init_db() -> None:
         conn.execute("PRAGMA journal_mode = WAL")
         conn.execute("PRAGMA synchronous = NORMAL")
         conn.executescript(DDL)
+        # M5 迁移：alert 表补 alert_key（同根因合并键）+ 唯一索引（幂等）
+        try:
+            conn.execute("ALTER TABLE alert ADD COLUMN alert_key TEXT")
+        except sqlite3.OperationalError:
+            pass  # 列已存在
+        conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_alert_key ON alert(alert_key)")
         for key, (value, note) in DEFAULT_CONFIG.items():
             conn.execute(
                 "INSERT OR IGNORE INTO app_config(key, value, note) VALUES (?,?,?)",

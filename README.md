@@ -30,11 +30,13 @@ backend/            FastAPI 后端
   importer.py       Excel 流式导入 + 对账（python -m backend.importer）
   metrics.py        统一筛选构建器 + 九看板聚合 + 明细/下钻（M2）
   realtime.py       事件总线（seq/环形缓冲/补发）+ 写入管道 + 数据模拟器（M3）
-  app.py            API 入口（dashboard / records / stream / simulator）+ 静态托管
+  alerts.py         规则引擎 R1–R7 + 五段式简报 + 处置状态机（M5）
+  app.py            API 入口（dashboard / records / alerts / config / stream / simulator）+ 静态托管
 scripts/            检查与验收脚本
   verify_m1.py      M1 验收（A01–A04，11 项）
   verify_m3.py      M3 验收（U2/U3：写入/SSE/模拟器，19 项，自动清理测试数据）
   verify_m4.js      M4 验收（U4：9 语言覆盖率/无残留中文/RTL/Intl，40 项）
+  verify_m5.py      M5 验收（A07–A10：R1–R7 触发/门控/简报/处置/留痕，31 项，自动清理并恢复快照）
   smoke_frontend.js 前端无头冒烟（九看板渲染 + 筛选联动 + 实时面板/跑马灯）
   extract_i18n_keys.js 提取代码中使用的 i18n 键（字典维护辅助）
 data/               运行数据（SQLite 库、导入报告；git 忽略，可重新生成）
@@ -42,11 +44,11 @@ frontend/           原生 HTML/CSS/JS 单页应用（无构建步骤）
   index.html        SPA 壳（顶栏/左导航/筛选栏/图表网格/抽屉）
   css/app.css       设计令牌 + 九看板独立主题 + 轻玻璃拟态
   js/i18n.js        九语言引擎（tr/te/剧目别名、?lang= 覆盖、localStorage、RTL）（M4）
-  js/core.js        状态/路由/筛选/chip/KPI countUp/记录抽屉
+  js/core.js        状态/路由/筛选/chip/KPI countUp/记录抽屉/预警简报抽屉（M5）
   js/charts.js      ECharts 封装（主题色实时读 CSS 变量，点击联动筛选，RTL 镜像）
   js/boards.js      九看板渲染器（§6.1–6.9）
   js/live.js        SSE 客户端 / 滚动面板 / 跑马灯 / 录入表单 / 模拟流开关（M3）
-  i18n/*.json       9 语言字典（zh-CN/en/fr/es/pt/ar/th/vi/id，各 484 键）
+  i18n/*.json       9 语言字典（zh-CN/en/fr/es/pt/ar/th/vi/id，各 564 键）
   vendor/echarts.min.js  Apache ECharts 5.5.1（本地 vendored，离线可用）
 ```
 
@@ -92,8 +94,8 @@ KPI 强调色、图表系列渐变同步变化（轻玻璃拟态基底不变）�
 - **9 种界面语言**：简体中文 / English / Français / Español / Português / العربية（RTL）/
   ไทย / Tiếng Việt / Bahasa Indonesia。顶栏 🌐 下拉以原生语言名显示；
   选择持久化到 localStorage，`?lang=ar` 参数可覆盖；切换即时生效不刷新页面。
-- **字典**：`frontend/i18n/{code}.json` 各 484 键（nav/kpi/field/chart/series/enum/
-  drama/form/live/soft/toast…）；缺失键回退 en 字典并控制台告警。
+- **字典**：`frontend/i18n/{code}.json` 各 564 键（nav/kpi/field/chart/series/enum/
+  drama/form/live/soft/toast/rule/metric/brief/action…）；缺失键回退 en 字典并控制台告警。
   翻译函数命名 `tr()`（避免与图表主题局部变量 `t` 遮蔽），数据枚举经 `te()` 翻译。
 - **数据值翻译**：API 返回的中文枚举（验收/审核/上线状态、驳回原因、题材、市场、
   异常类型、主题）走 `enum.*` 键；KPI 标签/提示按 `kpi.{board}.{key}` 取字典；
@@ -108,6 +110,29 @@ KPI 强调色、图表系列渐变同步变化（轻玻璃拟态基底不变）�
 - **界面语言 ≠ 数据语种**：两者独立存储互不联动（§9.6）——界面选阿拉伯语仍可筛选英语版本数据。
 - **验收**：`node scripts/verify_m4.js`（40 项：9 字典键集一致且覆盖代码全部用键、
   9 语言 × 9 看板 + 抽屉/录入表单/实时区渲染无残留中文与键名、ar RTL 断言、Intl 格式）。
+
+## 智能预警与处置闭环（M5）
+
+- **规则引擎 R1–R7**（`backend/alerts.py`，BRD 表 12）：审核合规（连续 2 日通过率<90% 且日提交≥20）、
+  质量环比（一次通过率降≥10pp 且两窗样本≥30）、周期失控（平均周期>10 天且积压>3 天产能）、
+  成本超支（>预算×1.2 且返修≥2）、回收不足（两成熟窗 ROI<80% 且成本≥5 万）、
+  口碑恶化（负向占比>25% 且评论≥200）、数据质量（延迟>2h 或状态缺失占比>1%）。
+  先样本量/成熟度门控再判阈值；阈值全部存 `app_config`（21 项），`PUT /api/config` 变更留痕（`config_log`）并触发重评估。
+- **评估时机**：写入后后台增量评估（受影响语种，200ms 合并窗，不阻塞写入链路）
+  + 启动全量 + 每日 00:05 全量复核 + `POST /api/alerts/evaluate` 手动；
+  同根因（rule|lang|drama|version|metric）合并更新 `last_seen`，条件消失自动 `resolved`；
+  结果 SSE 广播 `alert_new / alert_updated`（导航角标 + 高危 toast）。
+- **五段式简报**：`GET /api/alerts/{id}` → 异常现状/初步归因/影响评估/行动建议/跟踪回填，
+  文本由 `brief.*` 模板键+参数生成（9 语言）；证据区数字可下钻（一键应用筛选到明细浏览器），
+  驳回记录 ID 直达记录抽屉。
+- **处置闭环**：接受/驳回/转交/关闭必填理由 → `alert_action` 留痕；
+  状态机 open→accepted→in_progress→closed（驳回→rejected），非法流转 409；
+  已闭环预警条件再触发时重新打开，处置历史保留。
+- **R7 冻结**：数据级预警未解除时所有看板返回 `advice_frozen=true`，全局显示质量横幅（BRD 数据质量优先）。
+- **近似口径**（数据源限制，简报中注明）：R3 审校产能用配置默认 8 版/日（审校日历未接入）；
+  R4 预算以语种平均单集成本为代理；R6 负向=情感分<0.4 记录的评论占比。
+- **验收**：`uv run python scripts/verify_m5.py`（31 项：构造样例触发 R1–R7 + 样本量/连续窗口反例、
+  SSE 推送、简报结构与 9 语言键覆盖、处置状态机、阈值/处置留痕、自动解除；结束恢复数据与预警快照）。
 
 ## 关键口径
 
@@ -124,4 +149,5 @@ KPI 强调色、图表系列渐变同步变化（轻玻璃拟态基底不变）�
 - [x] M2 九看板只读 API + 前端页面 + 筛选下钻 + 九看板独立配色主题
 - [x] M3 写入 API + SSE + 滚动面板/跑马灯 + 录入表单/模拟器（U2/U3）
 - [x] M4 九语言 i18n + RTL + Intl 本地化格式（U4）
-- [ ] M5 预警引擎 R1–R7 + 验收 A01–A10 / U1–U6
+- [x] M5 预警引擎 R1–R7 + 简报 + 处置闭环（A07–A10）；整体回归 A01–A10 全绿
+      （M1 11/11 · M3 19/19 · M4 40/40 · M5 31/31 · 前端冒烟通过）

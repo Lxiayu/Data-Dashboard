@@ -303,8 +303,13 @@ const Boards = (() => {
     /* 同步说明：导入消息为“源文件名 batch=批次号”，仅展示翻译摘要+批次号；
        原始文件名属数据工件，保留在 sync_log 表中不进入界面（U4 无残留中文） */
     const syncMsg = v => {
-      const m = /^(.*?) batch=(\S+)$/.exec(String(v ?? ""));
-      return m ? `<span>${tr("sync.msg", { batch: esc(m[2]) })}</span>` : esc(te(v));
+      const s = String(v ?? "");
+      const m = /^(.*?) batch=(\S+)$/.exec(s);
+      if (m) return `<span>${tr("sync.msg", { batch: esc(m[2]) })}</span>`;
+      /* M5：实时写入日志摘要（原始中文消息仅存 sync_log，界面走模板键） */
+      const rt = /^实时写入 (\d+) 条（拒绝 (\d+) 条）$/.exec(s);
+      if (rt) return `<span>${tr("sync.realtime_msg", { n: fmtNum(+rt[1]), m: fmtNum(+rt[2]) })}</span>`;
+      return esc(te(v));
     };
     const syncCols = [
       { key: "created_at", label: tr("col.time"), fmt: v => `<bdi>${esc(fmtDateTime(v))}</bdi>` },
@@ -313,18 +318,36 @@ const Boards = (() => {
       { key: "rows", label: tr("col.rows"), num: true }, { key: "delay_minutes", label: tr("col.delay_min"), num: true },
       { key: "message", label: tr("col.message"), fmt: syncMsg },
     ];
+    /* M5：台账行 → 五段式简报抽屉（证据/下钻/处置）；指标名走 metric.* 字典 */
     const alertCols = [
-      { key: "alert_id", label: tr("col.alert_id") }, { key: "rule_code", label: tr("col.rule") },
-      { key: "severity", label: tr("col.severity") }, { key: "metric_name", label: tr("col.metric") },
+      { key: "alert_id", label: tr("col.alert_id"), fmt: v => `<bdi>${esc(v)}</bdi>` },
+      { key: "rule_code", label: tr("col.rule"), fmt: v => esc(tr("rule." + v)) },
+      { key: "severity", label: tr("col.severity"), fmt: v => `<span class="status-pill ${v === "high" ? "bad" : v === "medium" ? "warn" : "na"}">${esc(te(v))}</span>` },
+      { key: "metric_name", label: tr("col.metric"), fmt: v => esc(I18n.has("metric." + v) ? tr("metric." + v) : v) },
       { key: "metric_value", label: tr("col.metric_value"), num: true, digits: 3 },
-      { key: "threshold", label: tr("col.threshold"), num: true, digits: 3 }, { key: "status", label: tr("col.status") },
+      { key: "threshold", label: tr("col.threshold"), num: true, digits: 3 },
+      { key: "sample_n", label: tr("col.sample_n"), num: true },
+      { key: "status", label: tr("col.status"), fmt: v => esc(te(v)) },
+      { key: "last_seen", label: tr("col.last_seen"), fmt: v => `<bdi>${esc(fmtDateTime(v))}</bdi>` },
     ];
     tables().innerHTML =
       tableCard(tr("table.missing"), tr("table.missing_note"), dataTable(missingCols, c.missing)) +
       tableCard(tr("table.anomaly"), tr("table.anomaly_note"), dataTable(anomalyCols, c.anomalies)) +
       tableCard(tr("table.sync"), "", dataTable(syncCols, c.syncs)) +
-      tableCard(tr("table.ledger"), d.alerts.length ? "" : tr("alerts.ledger_empty"),
-        d.alerts.length ? dataTable(alertCols, d.alerts) : `<div class="empty-hint">${tr("note.engine")}</div>`);
+      tableCard(tr("table.ledger"), tr("table.ledger_hint"),
+        `<div class="ledger-tools"><button class="btn small" id="btn-eval">${tr("brief.eval")}</button></div>` +
+        (d.alerts.length ? `<div id="ledger">${dataTable(alertCols, d.alerts)}</div>`
+                         : `<div class="empty-hint">${tr("alerts.ledger_empty")}</div>`));
+    if (d.alerts.length) bindTableRows($("#ledger"), d.alerts, r => openAlert(r.alert_id));
+    $("#btn-eval").addEventListener("click", async () => {
+      const btn = $("#btn-eval"); btn.disabled = true;
+      try {
+        const res = await postJSON("/alerts/evaluate");
+        toast(tr("brief.eval_done", { n: fmtNum(res.new), u: fmtNum(res.updated) }));
+        loadBoard();
+      } catch (err) { toast(tr("action.fail", { msg: err.message }), "bad"); }
+      btn.disabled = false;
+    });
   }
   const RENDERERS = { home, trans, dub, version, review, launch, effect, res, alerts };
   return { render(board, data) { (RENDERERS[board] || home)(data); } };

@@ -176,6 +176,12 @@ def append_records(items: list[dict], source: str = "manual") -> dict:
     if inserted:
         bus.publish("sync_status", {"source": source, "ok": True, "delay_minutes": 0,
                                     "last_sync": datetime.now().isoformat(timespec="seconds")})
+        # M5：写入后增量评估受影响语种（引擎异常不阻塞写入链路）
+        try:
+            from . import alerts
+            alerts.evaluate_after_write(inserted)
+        except Exception as exc:  # pragma: no cover
+            print(f"[alerts] incremental evaluate failed: {exc}")
     return {"inserted": len(inserted), "rejected": rejected,
             "seq_range": [seqs[0], seqs[-1]] if seqs else None,
             "record_ids": [d["record_id"] for d in inserted]}

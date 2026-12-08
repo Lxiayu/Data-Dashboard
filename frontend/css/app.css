@@ -398,3 +398,25 @@ html[dir="rtl"] .pager span[style] { margin-inline-start: auto; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
 }
+
+/* ---------- M5 预警简报抽屉 ---------- */
+.brief-sec { margin: 10px 0; padding: 10px 12px; border: 1px solid var(--line);
+  border-radius: var(--radius-ctl); background: var(--brand-soft); }
+.brief-sec b { font-size: 12px; color: var(--brand); display: block; margin-bottom: 4px; }
+.brief-sec p { margin: 0; font-size: 12.5px; line-height: 1.65; }
+.ev-list { display: flex; flex-direction: column; gap: 4px; margin: 6px 0; }
+.ev-row { display: flex; justify-content: space-between; gap: 12px; font-size: 12px;
+  padding: 5px 10px; border: 1px dashed var(--line); border-radius: 8px; }
+.ev-row b { font-family: var(--mono); }
+.brief-drill { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 8px 0; }
+.rec-chips { display: inline-flex; gap: 6px; flex-wrap: wrap; }
+.alert-action-form { display: flex; flex-direction: column; gap: 8px; margin: 6px 0 12px; }
+.alert-action-form .aa-row { display: flex; gap: 8px; }
+.alert-action-form select, .alert-action-form input, .alert-action-form textarea {
+  padding: 7px 10px; border: 1px solid var(--line); border-radius: var(--radius-ctl);
+  background: var(--card); color: var(--ink); font: inherit; font-size: 12.5px; }
+.alert-action-form textarea { resize: vertical; min-height: 44px; }
+.alert-action-form .aa-row select { flex: 0 0 auto; }
+.alert-action-form .aa-row input { flex: 1; min-width: 0; }
+.ledger-tools { display: flex; justify-content: flex-end; margin-bottom: 6px; }
+#ledger tbody tr, #rec-alerts tbody tr { cursor: pointer; }
