@@ -8,9 +8,10 @@ from __future__ import annotations
 from contextlib import asynccontextmanager
 from datetime import datetime
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.staticfiles import StaticFiles
 
-from . import db
+from . import db, metrics
 from .schemas import (
     DUB_RESULTS,
     LANG_CODES,
@@ -101,3 +102,44 @@ def sync_status():
             )
         ]
     return {"server_time": datetime.now().isoformat(timespec="seconds"), "sources": sources}
+
+
+@app.get("/api/dashboard/{module}")
+def dashboard(module: str, request: Request):
+    """单页全部 KPI + 图表数据（module ∈ home/trans/dub/version/review/launch/effect/res/alerts）。"""
+    fn = metrics.BOARD_FUNCS.get(module)
+    if not fn:
+        raise HTTPException(404, detail={"code": "unknown_module", "message": f"未知看板模块: {module}",
+                                         "detail": list(metrics.BOARD_FUNCS)})
+    f = metrics.Filters.from_params(dict(request.query_params))
+    with db.get_conn() as conn:
+        data = fn(conn, f)
+    data["module"] = module
+    data["filters"] = {"d1": f.d1, "d2": f.d2, "lang": f.lang, "market": f.market,
+                       "drama": f.drama, "supplier": f.supplier, "e1": f.e1, "e2": f.e2,
+                       "status": f.status, "anomaly": f.anomaly}
+    return data
+
+
+@app.get("/api/records")
+def records(request: Request, page: int = 1, size: int = 50, sort: str = "stat_date", order: str = "desc"):
+    """明细分页（39 字段），与聚合接口共用筛选参数。"""
+    f = metrics.Filters.from_params(dict(request.query_params))
+    with db.get_conn() as conn:
+        return metrics.records_list(conn, f, page, size, sort, order)
+
+
+@app.get("/api/records/{record_id}")
+def record_detail(record_id: str):
+    """单条记录 + 版本时间线 + 关联预警（下钻终点）。"""
+    with db.get_conn() as conn:
+        data = metrics.record_detail(conn, record_id)
+    if data is None:
+        raise HTTPException(404, detail={"code": "not_found", "message": f"记录不存在: {record_id}"})
+    return data
+
+
+# 静态前端（SPA）：API 路由之后挂载，/ 直接返回 index.html
+FRONTEND_DIR = db.ROOT / "frontend"
+if FRONTEND_DIR.is_dir():
+    app.mount("/", StaticFiles(directory=str(FRONTEND_DIR), html=True), name="frontend")
