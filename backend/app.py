@@ -56,6 +56,17 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="本地化运营数据看板 API", version="0.1.0", lifespan=lifespan)
 
 
+@app.middleware("http")
+async def _static_no_cache(request: Request, call_next):
+    """静态资源每次加载都向服务器校验（etag 304），避免修复后浏览器仍用旧 CSS/JS。
+    hash 路由切看板不重新加载文档，故首次仍需用户刷新一次。"""
+    resp = await call_next(request)
+    p = request.url.path
+    if p.startswith(("/css/", "/js/", "/i18n/")) or p in ("/", "/index.html"):
+        resp.headers["Cache-Control"] = "no-cache"
+    return resp
+
+
 @app.get("/api/health")
 def health():
     with db.get_conn() as conn:
