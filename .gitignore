@@ -23,3 +23,6 @@ _enc_test.md
 # 打包产物（PyInstaller）
 dist/
 build/
+
+# 开发服务重定向日志
+logs/

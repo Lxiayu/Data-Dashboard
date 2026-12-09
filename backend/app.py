@@ -7,17 +7,21 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
+import tempfile
 import threading
+import time
 from collections import OrderedDict
 from contextlib import asynccontextmanager
 from dataclasses import asdict
 from datetime import datetime
+from pathlib import Path
 
 from fastapi import Body, FastAPI, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import alerts, db, metrics, paths, realtime
+from . import alerts, db, importer, metrics, paths, realtime
 from .schemas import (
     DUB_RESULTS,
     LANG_CODES,
@@ -230,6 +234,55 @@ def create_records(payload=Body(...)):
         raise HTTPException(400, detail={"code": "batch_too_large",
                                          "message": f"单次最多 500 条，收到 {len(items)}"})
     return realtime.append_records(items, source)
+
+
+@app.post("/api/import/excel")
+async def import_excel(request: Request, mode: str = "append", filename: str = "upload.xlsx",
+                       path: str | None = None):
+    """Excel 批量导入（设计文档 §13 的 HTTP 化）：上传 xlsx 原始字节或服务器路径。
+
+    mode=append 追加（跨库 record_id 去重）/ replace 清空重导 / init 库非空拒导；
+    校验层与 CLI 导入器完全一致（硬约束拒行、软约束仅统计）。
+    不引 python-multipart：body 即文件字节，文件名走 query 参数。
+    """
+    if mode not in ("append", "replace", "init"):
+        raise HTTPException(400, detail={"code": "bad_mode", "message": "mode 须为 append|replace|init"})
+    tmp: Path | None = None
+    try:
+        if path:
+            xlsx = Path(path)
+            if not xlsx.is_file():
+                raise HTTPException(404, detail={"code": "not_found", "message": f"文件不存在: {path}"})
+        else:
+            data = await request.body()
+            if not data:
+                raise HTTPException(400, detail={"code": "empty_body",
+                                                 "message": "上传体为空：body 放 xlsx 字节或给 path 参数"})
+            fd, tmp_name = tempfile.mkstemp(suffix=".xlsx", prefix="import_")
+            tmp = Path(tmp_name)
+            with os.fdopen(fd, "wb") as fh:   # 必须关闭 fd，否则 Windows 下临时文件被锁
+                fh.write(data)
+            xlsx = tmp
+        stats = await asyncio.to_thread(importer.import_workbook, xlsx, False, mode,
+                                        None if path else filename)
+    except HTTPException:
+        raise
+    except ValueError as exc:
+        raise HTTPException(409, detail={"code": "import_refused", "message": str(exc)})
+    except Exception as exc:
+        raise HTTPException(400, detail={"code": "bad_workbook", "message": f"工作簿解析失败: {exc}"})
+    finally:
+        if tmp is not None:
+            for _ in range(10):   # Windows 下杀软/索引器可能短暂锁住新文件
+                try:
+                    tmp.unlink(missing_ok=True)
+                    break
+                except PermissionError:
+                    time.sleep(0.2)
+    stats["evaluation"] = await asyncio.to_thread(alerts.run_full)
+    realtime.bus.publish("sync_status", {"source": "import", "ok": True, "delay_minutes": 0,
+                                         "last_sync": datetime.now().isoformat(timespec="seconds")})
+    return stats
 
 
 @app.get("/api/alerts")

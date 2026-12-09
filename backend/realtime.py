@@ -243,7 +243,10 @@ class Simulator:
         # 取消不会终止 to_thread 的在途写线程：等其落库后再返回，
         # 否则调用方（如验收清理）删完后仍可能落一条模拟器记录污染基线
         if self._inflight is not None:
-            await asyncio.wrap_future(self._inflight)
+            try:
+                await asyncio.wrap_future(self._inflight)
+            except Exception:
+                pass   # 在途写失败（如锁超时）不应让 stop 返回 500
             self._inflight = None
         return self.status()
 

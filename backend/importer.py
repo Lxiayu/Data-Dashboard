@@ -4,6 +4,7 @@
 用法：
     uv run python -m backend.importer            # 首次导入 + 对账
     uv run python -m backend.importer --force    # 清空事实表后重导
+    uv run python -m backend.importer --append   # 追加导入（重复记录ID拒收）
     uv run python -m backend.importer --reconcile-only
 
 规则：
@@ -18,6 +19,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+import uuid
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
@@ -164,18 +166,30 @@ def convert_row(headers: list[str], row: tuple) -> tuple[dict | None, list[str]]
     if rec.get("episode") is not None and rec["episode"] < 1:
         errors.append("episode:必须>=1")
     return (None, errors) if errors else (rec, [])
-def import_workbook(xlsx: Path, force: bool = False) -> dict:
-    """流式读取“模拟数据”表并批量入库，返回导入统计。"""
+def import_workbook(xlsx: Path, force: bool = False, mode: str | None = None,
+                    display_name: str | None = None) -> dict:
+    """流式读取“模拟数据”表并批量入库，返回导入统计。
+
+    mode: init=库非空拒导（默认）；replace=清空事实表重导；append=追加（跨库 record_id 去重）。
+    force 为 CLI 旧开关，等价 mode=replace；display_name 供上传场景记录原始文件名。
+    """
+    mode = mode or ("replace" if force else "init")
+    if mode not in ("init", "replace", "append"):
+        raise ValueError(f"未知导入模式: {mode}")
     db.init_db()
     started = datetime.now()
-    batch_id = "IMP-" + started.strftime("%Y%m%d%H%M%S")
+    batch_id = "IMP-" + started.strftime("%Y%m%d%H%M%S") + "-" + uuid.uuid4().hex[:6]
+    name = display_name or xlsx.name
 
     with db.get_conn() as conn:
         existing = conn.execute("SELECT COUNT(*) c FROM fact_record").fetchone()["c"]
-        if existing and not force:
-            raise SystemExit(f"fact_record 已有 {existing} 行；如需重导请加 --force")
-        if existing and force:
+        if existing and mode == "init":
+            raise ValueError(f"fact_record 已有 {existing} 行；追加用 mode=append，重导用 mode=replace/--force")
+        if existing and mode == "replace":
             conn.execute("DELETE FROM fact_record")
+        seen: set[str] = set()
+        if mode == "append" and existing:
+            seen = {r["record_id"] for r in conn.execute("SELECT record_id FROM fact_record")}
 
     wb = load_workbook(xlsx, read_only=True, data_only=True)
     ws = wb["模拟数据"]
@@ -183,13 +197,13 @@ def import_workbook(xlsx: Path, force: bool = False) -> dict:
     headers = [str(h).strip() if h is not None else "" for h in next(rows_iter)]
     missing = [h for h in HEADER_MAP if h not in headers]
     if missing:
-        raise SystemExit(f"工作簿缺少列: {missing}")
+        wb.close()
+        raise ValueError(f"工作簿缺少列: {missing}")
 
     sql = (
         f"INSERT INTO fact_record ({','.join(FIELDS)}, source) "
         f"VALUES ({','.join('?' * (len(FIELDS) + 1))})"
     )
-    seen: set[str] = set()
     buf: list[tuple] = []
     total = ok = rejected = 0
     hard_errors: dict[str, int] = {}
@@ -255,17 +269,18 @@ def import_workbook(xlsx: Path, force: bool = False) -> dict:
         conn.execute(
             "INSERT INTO sync_log(source, ok, rows, delay_minutes, message) "
             "VALUES ('import', 1, ?, 0, ?)",
-            (ok, f"{xlsx.name} batch={batch_id}"),
+            (ok, f"{name} batch={batch_id}"),
         )
         conn.execute(
             "INSERT INTO import_batch(batch_id, filename, rows_total, rows_ok, "
             "rows_rejected, started_at, finished_at) VALUES (?,?,?,?,?,?,?)",
-            (batch_id, xlsx.name, total, ok, rejected,
+            (batch_id, name, total, ok, rejected,
              started.isoformat(timespec="seconds"), finished.isoformat(timespec="seconds")),
         )
     wb.close()
     return {
         "batch_id": batch_id,
+        "mode": mode,
         "rows_total": total,
         "rows_ok": ok,
         "rows_rejected": rejected,
@@ -422,12 +437,18 @@ def main() -> None:
     ap = argparse.ArgumentParser(description="Excel 导入 + 对账（M1）")
     ap.add_argument("--xlsx", type=Path, default=DEFAULT_XLSX, help="工作簿路径")
     ap.add_argument("--force", action="store_true", help="清空事实表后重导")
+    ap.add_argument("--append", action="store_true", help="追加导入（重复记录ID拒收）")
     ap.add_argument("--reconcile-only", action="store_true", help="只对账不导入")
     args = ap.parse_args()
 
     stats = None
     if not args.reconcile_only:
-        stats = import_workbook(args.xlsx, args.force)
+        mode = "append" if args.append else ("replace" if args.force else "init")
+        try:
+            stats = import_workbook(args.xlsx, mode=mode)
+        except ValueError as exc:
+            print(f"导入被拒绝: {exc}")
+            sys.exit(1)
         print("=== 导入统计 ===")
         print(json.dumps(stats, ensure_ascii=False, indent=2))
 

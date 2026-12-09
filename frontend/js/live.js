@@ -25,6 +25,7 @@ const Live = {
 
   init() {
     $("#btn-entry").addEventListener("click", () => this.openEntry());
+    $("#btn-import").addEventListener("click", () => this.openImport());
     $("#btn-stream-toggle").addEventListener("click", () => this.setPanel(false));
     $("#stream-reopen").addEventListener("click", () => this.setPanel(true));
     $("#btn-sim").addEventListener("click", () => this.toggleSim());
@@ -80,6 +81,7 @@ const Live = {
     es.addEventListener("sync_status", e => {
       const d = JSON.parse(e.data);
       if (d.ok) this.setSyncTime(d.last_sync);
+      if (d.source === "import") { loadBoard(true); loadRecords(); }  // 它端导入后同步刷新
     });
     es.addEventListener("heartbeat", () => {});
     es.addEventListener("alert_new", e => this.handleAlert(JSON.parse(e.data)));
@@ -359,6 +361,69 @@ const Live = {
       box.hidden = false;
     }
     btn.disabled = false;
+  },
+
+  /* ---------- Excel 批量导入抽屉（POST /api/import/excel） ---------- */
+  openImport() {
+    const drawer = $("#drawer");
+    drawer.innerHTML = `
+      <button class="close-x" title="${tr("common.close")}">×</button>
+      <h2>${tr("import.title")}</h2>
+      <div class="drawer-sub">POST /api/import/excel · ${tr("import.sub")}</div>
+      <form id="import-form">
+        <div class="entry-group"><div class="entry-grid">
+          <label class="en-item en-wide"><b>${tr("import.file")}</b>
+            <input type="file" id="im-file" accept=".xlsx"></label>
+          <label class="en-item"><b>${tr("import.mode")}</b>
+            <select id="im-mode">
+              <option value="append">${tr("import.mode_append")}</option>
+              <option value="replace">${tr("import.mode_replace")}</option>
+            </select></label>
+        </div></div>
+        <div id="im-warn" class="quality-banner" hidden>${tr("import.replace_warn")}</div>
+        <div id="im-errors" class="entry-errors" hidden></div>
+        <div id="im-result" hidden></div>
+        <div class="entry-actions">
+          <button type="submit" class="btn primary" id="im-submit">${tr("import.submit")}</button>
+          <button type="button" class="btn" id="im-cancel">${tr("entry.cancel")}</button>
+        </div>
+      </form>`;
+    drawer.hidden = false; $("#drawer-mask").hidden = false;
+    drawer.querySelector(".close-x").addEventListener("click", closeDrawer);
+    $("#im-cancel").addEventListener("click", closeDrawer);
+    $("#im-mode").addEventListener("change", e => { $("#im-warn").hidden = e.target.value !== "replace"; });
+    $("#import-form").addEventListener("submit", e => { e.preventDefault(); this.submitImport(); });
+  },
+
+  async submitImport() {
+    const f = $("#im-file").files[0];
+    const box = $("#im-errors"), out = $("#im-result"), btn = $("#im-submit");
+    box.hidden = true; out.hidden = true;
+    if (!f) { box.innerHTML = `<div>${tr("import.no_file")}</div>`; box.hidden = false; return; }
+    const mode = $("#im-mode").value;
+    btn.disabled = true; btn.textContent = tr("import.running");
+    try {
+      const res = await fetch(`/api/import/excel?mode=${mode}&filename=${encodeURIComponent(f.name)}`,
+        { method: "POST", body: f });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data?.detail?.message || String(res.status));
+      out.innerHTML = `<div class="drawer-section-title">${tr("import.result")}</div>
+        <div class="field-grid">
+          <div class="fg-item"><b>${tr("import.batch")}</b><span>${esc(data.batch_id)}</span></div>
+          <div class="fg-item"><b>${tr("import.rows_total")}</b><span>${fmtNum(data.rows_total)}</span></div>
+          <div class="fg-item"><b>${tr("import.rows_ok")}</b><span>${fmtNum(data.rows_ok)}</span></div>
+          <div class="fg-item"><b>${tr("import.rows_rejected")}</b><span>${fmtNum(data.rows_rejected)}</span></div>
+        </div>` + (Object.keys(data.hard_errors || {}).length
+          ? `<div class="entry-errors">${Object.entries(data.hard_errors).map(([k, v]) =>
+            `<div>${esc(k)} × ${v}</div>`).join("")}</div>` : "");
+      out.hidden = false;
+      toast(tr("import.done", { ok: data.rows_ok, rej: data.rows_rejected }));
+      loadBoard(true); loadRecords();
+    } catch (err) {
+      box.innerHTML = `<div>${tr("import.fail", { msg: esc(err.message) })}</div>`;
+      box.hidden = false;
+    }
+    btn.disabled = false; btn.textContent = tr("import.submit");
   },
 
   /* ---------- 模拟流开关（顶栏徽标 + 面板按钮） ---------- */

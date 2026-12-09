@@ -11,7 +11,7 @@ const ROOT = path.resolve(__dirname, "..");
 const LOCALES = ["zh-CN", "en", "fr", "es", "pt", "ar", "th", "vi", "id"];
 const BOARDS = ["home", "trans", "dub", "version", "review", "launch", "effect", "res", "alerts"];
 const CJK = /[\u4e00-\u9fff]/;
-const KEY_LEAK = /\b(?:app|nav|quality|filter|common|records|drawer|field|col|kpi|unit|chart|series|axis|funnel|mark|quad|tip|donut|role|dub|note|table|missing|alerts|alert|sync|enum|lang|drama|live|event|sim|entry|soft|toast)\.[a-zA-Z0-9_]+/;
+const KEY_LEAK = /\b(?:app|nav|quality|filter|common|records|drawer|field|col|kpi|unit|chart|series|axis|funnel|mark|quad|tip|donut|role|dub|note|table|missing|alerts|alert|sync|enum|lang|drama|live|event|sim|entry|import|soft|toast)\.[a-zA-Z0-9_]+/;
 const EMPTY_OK = new Set(["unit.count", "unit.item"]); // 英语等无量词语言允许空单位
 
 let pass = 0, fail = 0;
@@ -165,8 +165,10 @@ vm.runInContext("I18n.fetchJson = __readJson;", sandbox);
     const problems = [];
     const scan = (label, raw) => {
       if (lc === "zh-CN") return;                    // 中文界面本身含中文
-      /* value/data-v 属性是 API 契约数据值（中文枚举原值），非显示文本，剥离后再扫描 */
-      const htmlStr = String(raw).replace(/\s(?:value|data-v)="[^"]*"/g, "");
+      /* value/data-v 属性是 API 契约数据值（中文枚举原值），非显示文本，剥离后再扫描；
+         「模拟数据」为工作簿表名契约字面量（导入器按此名取表），同例剥离 */
+      const htmlStr = String(raw).replace(/\s(?:value|data-v)="[^"]*"/g, "")
+        .replace(/「模拟数据」/g, "");
       const cjk = CJK.exec(htmlStr);
       if (cjk) problems.push(`${label}: 残留中文 “…${htmlStr.slice(Math.max(0, cjk.index - 12), cjk.index + 12)}…”`);
       const leak = KEY_LEAK.exec(htmlStr);
@@ -194,6 +196,8 @@ vm.runInContext("I18n.fetchJson = __readJson;", sandbox);
     scan(`${lc}/drawer-record`, getEl("drawer").innerHTML);
     vm.runInContext("Live.openEntry()", sandbox);
     scan(`${lc}/drawer-entry`, getEl("drawer").innerHTML);
+    vm.runInContext("Live.openImport()", sandbox);
+    scan(`${lc}/drawer-import`, getEl("drawer").innerHTML);
     sandbox.__rec = sampleRec;
     vm.runInContext(`Live.panelItems = []; Live.tickerItems = [];
       document.querySelector("#stream-list").innerHTML = "";

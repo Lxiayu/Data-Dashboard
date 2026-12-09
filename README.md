@@ -78,6 +78,15 @@ KPI 强调色、图表系列渐变同步变化（轻玻璃拟态基底不变）�
 - **API 写入**：`POST /api/records` 支持单条 / 数组 / `{records:[...]}`（≤500 条/次），
   逐行校验（硬约束 + 软约束），失败行返回错误明细不阻塞整批；
   缺省 record_id 自动续号（R24001…），version_id 按 剧目-语种-集数 拼接，周期自动复算。
+- **Excel 批量导入**：顶栏「导入 Excel」→ 抽屉选 .xlsx 与模式
+  （追加=保留现有数据、重复记录ID拒收；全量重导=清空事实表，带不可撤销警告）；
+  `POST /api/import/excel?mode=append|replace|init`（body 为 xlsx 原始字节，或 `path=` 服务器路径），
+  校验层与 CLI 导入器一致（硬约束拒行、软约束仅统计，保留注入异常）；
+  返回 batch_id / 行数统计 / 硬错误汇总，导入后自动全量重评估预警并广播 sync_status；
+  CLI 等价：`python -m backend.importer --append | --force`。
+  过渡通道 `scripts/import_records.py`：xlsx/CSV 分块 ≤500 行经 `/api/records` 写入
+  （注意该路径执行软约束，业务异常行会被拒收；全保真历史导入请用上面的导入通道）。
+  验收：`uv run python scripts/verify_import.py`（10 项，结束自动清理恢复基线）。
 - **模拟流**：右侧面板「▶ 模拟流」或 `POST /api/simulator/start {interval_sec:3, lang?, drama?}`；
   按语种基线分布生成效果增量/新集数记录（source=simulator），顶栏显示「模拟流运行中」徽标。
 - **SSE**：`GET /api/stream`（hello / record_appended / sync_status / heartbeat），
@@ -184,6 +193,7 @@ powershell -ExecutionPolicy Bypass -File scripts/build_win.ps1
 
 规格见 `packaging/dashboard.spec`：datas 携带 `frontend/` 与种子 `data/localization.db`；
 `hiddenimports=collect_submodules("uvicorn")` 防漏协议模块；onedir（非 onefile）保证启动速度与可写数据目录。
+`backend.app` 直接引用 `importer`，PyInstaller 据此自动收集 openpyxl——打包版 Excel 导入开箱可用。
 
 ### 目标机使用
 
@@ -193,6 +203,7 @@ powershell -ExecutionPolicy Bypass -File scripts/build_win.ps1
 3. 关闭控制台窗口即停止服务；再次双击为单实例（只开浏览器，不重复起服务）；
 4. 8000 被占用时自动顺延 8001~8010 并打开实际地址；
 5. 数据迁移/备份 = 拷贝 exe 旁 `data/` 目录；整目录拷贝即整体迁移。
+6. 批量更新数据：顶栏「导入 Excel」上传工作簿（追加 / 全量重导），目标机无需 Python 环境。
 
 未签名 exe 首次运行可能触发 SmartScreen：「更多信息 → 仍要运行」。
 路径解析见 `backend/paths.py`（冻结感知：BASE_DIR=exe 旁可写，BUNDLE_DIR=_internal 只读）；
