@@ -13,11 +13,12 @@ from __future__ import annotations
 import sqlite3
 import threading
 from contextlib import contextmanager
-from pathlib import Path
+from . import paths
 
-ROOT = Path(__file__).resolve().parent.parent
-DATA_DIR = ROOT / "data"
-DB_PATH = DATA_DIR / "localization.db"
+ROOT = paths.BASE_DIR  # 兼容别名：开发模式=项目根，冻结模式=exe 目录
+DATA_DIR = paths.DATA_DIR
+DB_PATH = paths.DB_PATH
+paths.ensure_data()
 
 # SQLite 单写者：所有写操作经此锁串行化（设计文档 §7.1 / §16）
 WRITE_LOCK = threading.Lock()

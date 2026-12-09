@@ -20,3 +20,6 @@ Desktop.ini
 _part*.md
 _enc_test.md
 *.tmp
+# 打包产物（PyInstaller）
+dist/
+build/

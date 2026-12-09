@@ -171,3 +171,29 @@ KPI 强调色、图表系列渐变同步变化（轻玻璃拟态基底不变）�
 - [x] M4 九语言 i18n + RTL + Intl 本地化格式（U4）
 - [x] M5 预警引擎 R1–R7 + 简报 + 处置闭环（A07–A10）；整体回归 A01–A10 全绿
       （M1 11/11 · M3 19/19 · M4 40/40 · M5 31/31 · 前端冒烟通过）
+## Windows 打包与部署（目标机无 Python / 无 Node）
+
+产物为 **PyInstaller onedir** 便携目录：解释器与全部依赖冻结在内，目标机零安装。
+
+### 构建（构建机需 uv + Python 3.14）
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/build_win.ps1
+# 产物：dist/LocalizationDashboard/  与  dist/LocalizationDashboard-win-x64.zip（约 20MB）
+```
+
+规格见 `packaging/dashboard.spec`：datas 携带 `frontend/` 与种子 `data/localization.db`；
+`hiddenimports=collect_submodules("uvicorn")` 防漏协议模块；onedir（非 onefile）保证启动速度与可写数据目录。
+
+### 目标机使用
+
+1. 解压 zip 到任意目录（路径含中文/空格均可）；
+2. 双击 `LocalizationDashboard.exe`：首跑自动在 exe 旁生成 `data/localization.db`（24,000 行基线）与 `logs/`，
+   并自动打开浏览器 http://127.0.0.1:8000/ ；
+3. 关闭控制台窗口即停止服务；再次双击为单实例（只开浏览器，不重复起服务）；
+4. 8000 被占用时自动顺延 8001~8010 并打开实际地址；
+5. 数据迁移/备份 = 拷贝 exe 旁 `data/` 目录；整目录拷贝即整体迁移。
+
+未签名 exe 首次运行可能触发 SmartScreen：「更多信息 → 仍要运行」。
+路径解析见 `backend/paths.py`（冻结感知：BASE_DIR=exe 旁可写，BUNDLE_DIR=_internal 只读）；
+入口 `run_app.py` 开发模式亦可用：`uv run python run_app.py`。

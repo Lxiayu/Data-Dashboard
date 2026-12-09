@@ -16,7 +16,7 @@ from fastapi import Body, FastAPI, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import alerts, db, metrics, realtime
+from . import alerts, db, metrics, paths, realtime
 from .schemas import (
     DUB_RESULTS,
     LANG_CODES,
@@ -335,6 +335,6 @@ def simulator_status():
 
 
 # 静态前端（SPA）：API 路由之后挂载，/ 直接返回 index.html
-FRONTEND_DIR = db.ROOT / "frontend"
+FRONTEND_DIR = paths.FRONTEND_DIR
 if FRONTEND_DIR.is_dir():
     app.mount("/", StaticFiles(directory=str(FRONTEND_DIR), html=True), name="frontend")
