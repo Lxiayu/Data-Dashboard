@@ -581,5 +581,17 @@
   "import.rows_ok": "Linhas inseridas",
   "import.rows_rejected": "Linhas rejeitadas",
   "import.done": "Importação concluída: {ok} inseridas, {rej} rejeitadas",
-  "import.fail": "Falha na importação: {msg}"
+  "import.fail": "Falha na importação: {msg}",
+  "import.fmt_title": "Requisitos de formato (clique para expandir)",
+  "import.fmt_sheet": "Nome da planilha:",
+  "import.fmt_headers": "A linha 1 deve ser o cabeçalho; colunas correspondidas por nome (ordem livre, colunas extras ignoradas). As {n} colunas abaixo são obrigatórias:",
+  "import.fmt_required": "Campos obrigatórios (linha rejeitada se faltar):",
+  "import.fmt_enum": "Campos de enumeração (valores exatos):",
+  "import.fmt_nonneg": "Campos não negativos (também: episódio ≥ 1):",
+  "import.fmt_date": "Datas aceitam células de data do Excel, números de série ou texto YYYY-MM-DD; linhas vazias são ignoradas.",
+  "import.fmt_dedup": "IDs de registro devem ser únicos: duplicados no arquivo ou já no banco (modo acrescentar) são rejeitados.",
+  "import.fmt_sample": "O modelo contém uma linha de exemplo — substitua ou exclua antes de importar. Violações brandas são contadas, não rejeitadas.",
+  "import.template": "Baixar modelo",
+  "import.bad_ext": "Apenas arquivos .xlsx são suportados (não .xls)",
+  "import.soft": "Avisos de restrições brandas (apenas contados, linhas mantidas)"
 }

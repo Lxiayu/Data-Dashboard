@@ -581,5 +581,17 @@
   "import.rows_ok": "Dòng đã nhập",
   "import.rows_rejected": "Dòng bị từ chối",
   "import.done": "Nhập xong: nhập {ok} dòng, từ chối {rej} dòng",
-  "import.fail": "Nhập thất bại: {msg}"
+  "import.fail": "Nhập thất bại: {msg}",
+  "import.fmt_title": "Yêu cầu định dạng (nhấp để mở rộng)",
+  "import.fmt_sheet": "Tên trang tính:",
+  "import.fmt_headers": "Hàng 1 phải là tiêu đề; cột khớp theo tên (thứ tự tự do, cột thừa bị bỏ qua). Bắt buộc đủ {n} cột dưới đây:",
+  "import.fmt_required": "Trường bắt buộc (thiếu sẽ từ chối dòng):",
+  "import.fmt_enum": "Trường liệt kê (giá trị phải đúng như dưới):",
+  "import.fmt_nonneg": "Trường không âm (ngoài ra: tập ≥ 1):",
+  "import.fmt_date": "Cột ngày chấp nhận ô ngày Excel, số sê-ri hoặc văn bản YYYY-MM-DD; tự bỏ qua hàng trống.",
+  "import.fmt_dedup": "ID bản ghi phải duy nhất: trùng trong tệp hoặc đã có trong CSDL (chế độ thêm) đều bị từ chối.",
+  "import.fmt_sample": "Mẫu có 1 dòng ví dụ — hãy thay hoặc xóa trước khi nhập chính thức. Vi phạm ràng buộc mềm chỉ đếm, không từ chối.",
+  "import.template": "Tải mẫu",
+  "import.bad_ext": "Chỉ hỗ trợ tệp .xlsx (không hỗ trợ .xls)",
+  "import.soft": "Cảnh báo ràng buộc mềm (chỉ đếm, giữ dòng)"
 }

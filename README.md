@@ -86,7 +86,9 @@ KPI 强调色、图表系列渐变同步变化（轻玻璃拟态基底不变）�
   CLI 等价：`python -m backend.importer --append | --force`。
   过渡通道 `scripts/import_records.py`：xlsx/CSV 分块 ≤500 行经 `/api/records` 写入
   （注意该路径执行软约束，业务异常行会被拒收；全保真历史导入请用上面的导入通道）。
-  验收：`uv run python scripts/verify_import.py`（10 项，结束自动清理恢复基线）。
+  抽屉内置「格式要求」折叠块（契约来自 `GET /api/import/schema`，单一事实来源）与
+  「下载模板」按钮（`GET /api/import/template`：39 中文表头 + 1 行干净示例）。
+  验收：`uv run python scripts/verify_import.py`（13 项，结束自动清理恢复基线）。
 - **模拟流**：右侧面板「▶ 模拟流」或 `POST /api/simulator/start {interval_sec:3, lang?, drama?}`；
   按语种基线分布生成效果增量/新集数记录（source=simulator），顶栏显示「模拟流运行中」徽标。
 - **SSE**：`GET /api/stream`（hello / record_appended / sync_status / heartbeat），
@@ -203,7 +205,8 @@ powershell -ExecutionPolicy Bypass -File scripts/build_win.ps1
 3. 关闭控制台窗口即停止服务；再次双击为单实例（只开浏览器，不重复起服务）；
 4. 8000 被占用时自动顺延 8001~8010 并打开实际地址；
 5. 数据迁移/备份 = 拷贝 exe 旁 `data/` 目录；整目录拷贝即整体迁移。
-6. 批量更新数据：顶栏「导入 Excel」上传工作簿（追加 / 全量重导），目标机无需 Python 环境。
+6. 批量更新数据：顶栏「导入 Excel」上传工作簿（追加 / 全量重导），抽屉内可展开「格式要求」、
+   下载导入模板照填，目标机无需 Python 环境。
 
 未签名 exe 首次运行可能触发 SmartScreen：「更多信息 → 仍要运行」。
 路径解析见 `backend/paths.py`（冻结感知：BASE_DIR=exe 旁可写，BUNDLE_DIR=_internal 只读）；

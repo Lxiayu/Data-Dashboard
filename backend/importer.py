@@ -21,9 +21,10 @@ import json
 import sys
 import uuid
 from datetime import date, datetime, timedelta
+from io import BytesIO
 from pathlib import Path
 
-from openpyxl import load_workbook
+from openpyxl import Workbook, load_workbook
 
 from . import db
 from .schemas import (
@@ -192,9 +193,19 @@ def import_workbook(xlsx: Path, force: bool = False, mode: str | None = None,
             seen = {r["record_id"] for r in conn.execute("SELECT record_id FROM fact_record")}
 
     wb = load_workbook(xlsx, read_only=True, data_only=True)
-    ws = wb["模拟数据"]
+    try:
+        ws = wb["模拟数据"]
+    except KeyError:
+        names = wb.sheetnames
+        wb.close()
+        raise ValueError(f"工作簿缺少「模拟数据」工作表（现有: {names}）") from None
     rows_iter = ws.iter_rows(values_only=True)
-    headers = [str(h).strip() if h is not None else "" for h in next(rows_iter)]
+    try:
+        first = next(rows_iter)
+    except StopIteration:
+        wb.close()
+        raise ValueError("「模拟数据」工作表为空（第 1 行须为表头）") from None
+    headers = [str(h).strip() if h is not None else "" for h in first]
     missing = [h for h in HEADER_MAP if h not in headers]
     if missing:
         wb.close()
@@ -290,6 +301,57 @@ def import_workbook(xlsx: Path, force: bool = False, mode: str | None = None,
         "calendar_weeks": len(weeks),
         "elapsed_seconds": round((finished - started).total_seconds(), 2),
     }
+def import_schema() -> dict:
+    """导入格式契约（供前端格式提示渲染）：表名 + 39 列 + 必填/枚举/非负。
+
+    单一事实来源 = HEADER_MAP / ENUM_CHECKS / NON_NEGATIVE，契约改动 UI 自动跟随。
+    """
+    columns = []
+    for header, (field, kind) in HEADER_MAP.items():
+        col = {"header": header, "field": field,
+               "type": kind.removeprefix("req_"), "required": kind.startswith("req_")}
+        if field in ENUM_CHECKS:
+            col["enum"] = sorted(ENUM_CHECKS[field])
+        if field in NON_NEGATIVE:
+            col["non_negative"] = True
+        if field == "episode":
+            col["min"] = 1
+        columns.append(col)
+    return {"sheet": "模拟数据", "columns": columns, "dedup_field": "record_id"}
+
+
+# 模板示例行：硬约束全过、软约束干净（日期顺序/周期差/版本号规则/人数包含关系均对齐）
+TEMPLATE_SAMPLE = {
+    "record_id": "REC-TPL-0001", "stat_date": date(2026, 11, 20),
+    "drama_id": "D01", "drama_name": "示例剧目", "genre": "都市",
+    "lang_code": "EN", "lang_name": "英语", "market": "北美", "currency": "USD",
+    "episode": 1, "version_id": "D01-EN-01",
+    "inbound_date": date(2026, 10, 20), "planned_launch_date": date(2026, 11, 1),
+    "actual_launch_date": date(2026, 11, 1), "cycle_days": 12,
+    "supplier_id": "SUP-01", "translator_id": "TR-01", "dubber_id": "DB-01",
+    "trans_words": 5000, "dub_minutes": 45.0, "labor_hours": 20.0,
+    "outsource_cost": 3000.0, "episode_cost": 6000.0,
+    "trans_result": "一次通过", "rework_rounds": 0, "dub_result": "一次通过",
+    "review_status": "通过", "reject_reason": None, "review_hours": 24.0,
+    "launch_status": "按期上线", "viewers": 10000, "complete_viewers": 6000,
+    "payers": 300, "revenue": 1500.0, "comments": 200, "sentiment": 0.8,
+    "delay_minutes": 10, "anomaly_type": None, "anomaly_flag": "否",
+}
+
+
+def build_template() -> bytes:
+    """生成导入模板 xlsx：「模拟数据」表 = 39 中文表头 + 1 行示例（导入前请替换/删除）。"""
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "模拟数据"
+    ws.append(list(HEADER_MAP))
+    ws.append([TEMPLATE_SAMPLE[f] for f, _ in HEADER_MAP.values()])
+    bio = BytesIO()
+    wb.save(bio)
+    wb.close()
+    return bio.getvalue()
+
+
 # ---- 对账基准：工作簿“汇总指标”表（核心指标口径 = 本月批次） ----
 # 批次判定：本月批次 480 个版本入库于 2026-10-20 ~ 10-30（“10月下旬入库、11月内完成”），
 # 存量批次 320 个版本入库于 2026-09-15 ~ 10-15；10-16 ~ 10-19 无入库记录，

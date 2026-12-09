@@ -581,5 +581,17 @@
   "import.rows_ok": "Lignes insérées",
   "import.rows_rejected": "Lignes rejetées",
   "import.done": "Import terminé : {ok} insérées, {rej} rejetées",
-  "import.fail": "Échec de l'import : {msg}"
+  "import.fail": "Échec de l'import : {msg}",
+  "import.fmt_title": "Exigences de format (cliquer pour déplier)",
+  "import.fmt_sheet": "Nom de la feuille :",
+  "import.fmt_headers": "La ligne 1 doit être l'en-tête ; colonnes appariées par nom (ordre libre, colonnes supplémentaires ignorées). Les {n} colonnes ci-dessous sont toutes requises :",
+  "import.fmt_required": "Champs obligatoires (ligne rejetée si absent) :",
+  "import.fmt_enum": "Champs à énumération (valeurs exactes ci-dessous) :",
+  "import.fmt_nonneg": "Champs non négatifs (et : épisode ≥ 1) :",
+  "import.fmt_date": "Les dates acceptent cellules date Excel, numéros de série ou texte YYYY-MM-DD ; les lignes vides sont ignorées.",
+  "import.fmt_dedup": "Les ID d'enregistrement doivent être uniques : doublons dans le fichier ou déjà en base (mode ajout) rejetés.",
+  "import.fmt_sample": "Le modèle contient une ligne d'exemple — remplacez-la ou supprimez-la avant l'import. Les violations souples sont comptées, pas rejetées.",
+  "import.template": "Télécharger le modèle",
+  "import.bad_ext": "Seuls les fichiers .xlsx sont pris en charge (pas .xls)",
+  "import.soft": "Avertissements souples (comptés, lignes conservées)"
 }

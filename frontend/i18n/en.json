@@ -581,5 +581,17 @@
   "import.rows_ok": "Rows inserted",
   "import.rows_rejected": "Rows rejected",
   "import.done": "Import done: {ok} inserted, {rej} rejected",
-  "import.fail": "Import failed: {msg}"
+  "import.fail": "Import failed: {msg}",
+  "import.fmt_title": "Format requirements (click to expand)",
+  "import.fmt_sheet": "Worksheet name:",
+  "import.fmt_headers": "Row 1 must be the header; columns are matched by name (any order, extra columns ignored). All {n} columns below are required:",
+  "import.fmt_required": "Mandatory fields (row rejected if missing):",
+  "import.fmt_enum": "Enum fields (values must be exactly as listed):",
+  "import.fmt_nonneg": "Non-negative fields (also: episode ≥ 1):",
+  "import.fmt_date": "Date columns accept Excel date cells, serial numbers or YYYY-MM-DD text; blank rows are skipped.",
+  "import.fmt_dedup": "Record IDs must be unique: duplicates within the file, or already in the database in append mode, are rejected.",
+  "import.fmt_sample": "The template contains one sample row — replace or delete it before importing. Soft-constraint violations are counted, not rejected.",
+  "import.template": "Download template",
+  "import.bad_ext": "Only .xlsx files are supported (.xls is not)",
+  "import.soft": "Soft-constraint warnings (counted only, rows kept)"
 }

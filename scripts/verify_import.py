@@ -14,9 +14,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-from openpyxl import Workbook                      # noqa: E402
+from openpyxl import Workbook, load_workbook       # noqa: E402
 from backend import db                             # noqa: E402
-from backend.importer import HEADER_MAP            # noqa: E402
+from backend.importer import HEADER_MAP, convert_row  # noqa: E402
+from backend.schemas import soft_violations        # noqa: E402
 
 BASE = "http://127.0.0.1:8000"
 HEADERS = list(HEADER_MAP)
@@ -91,6 +92,34 @@ def main():
     imp = [s for s in d.get("sources", []) if s["source"] == "import"]
     check("sync_log 记录 import 批次（原始文件名）", bool(imp) and imp[0]["ok"] == 1
           and "verify.xlsx" in (imp[0].get("message") or ""), str(imp)[:160])
+
+    # ---- 格式契约 / 模板 / 缺表报错（G1 增强） ----
+    st, d = req("GET", "/api/import/schema")
+    check("schema 契约（表名/39列/7必填/枚举）", st == 200 and d.get("sheet") == "模拟数据"
+          and len(d.get("columns", [])) == 39
+          and sum(1 for c in d["columns"] if c["required"]) == 7
+          and any(c.get("enum") for c in d["columns"]), str(d)[:160])
+    with urllib.request.urlopen(BASE + "/api/import/template", timeout=60) as r:
+        tpl_blob, tpl_st, tpl_cd = r.read(), r.status, r.headers.get("Content-Disposition", "")
+    from io import BytesIO
+    wbt = load_workbook(BytesIO(tpl_blob), read_only=True, data_only=True)
+    rows_t = list(wbt["模拟数据"].iter_rows(values_only=True))
+    wbt.close()
+    hdr_t = [str(h) for h in rows_t[0]]
+    rec_t, errs_t = convert_row(hdr_t, rows_t[1]) if len(rows_t) > 1 else (None, ["无示例行"])
+    soft_t = soft_violations(rec_t) if rec_t else ["转换失败"]
+    check("模板下载：表头齐全+示例行硬/软约束干净", tpl_st == 200 and "attachment" in tpl_cd
+          and hdr_t == HEADERS and not errs_t and not soft_t,
+          f"st={tpl_st} errs={errs_t} soft={soft_t}")
+    bad = ROOT / "data" / "_verify_bad_sheet.xlsx"
+    wb_bad = Workbook()
+    wb_bad.active.title = "Sheet1"
+    wb_bad.active.append(HEADERS)
+    wb_bad.save(bad)
+    st, d = req("POST", "/api/import/excel?mode=append", bad.read_bytes(), raw=True)
+    check("缺「模拟数据」表 → 409 中文可读报错", st == 409
+          and "模拟数据" in d.get("detail", {}).get("message", ""), str(d)[:160])
+    bad.unlink(missing_ok=True)
 
     # 清理：删除测试行 + 重评估，恢复 24,000 基线
     conn = sqlite3.connect(db.DB_PATH)

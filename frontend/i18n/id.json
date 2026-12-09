@@ -581,5 +581,17 @@
   "import.rows_ok": "Baris masuk",
   "import.rows_rejected": "Baris ditolak",
   "import.done": "Impor selesai: {ok} masuk, {rej} ditolak",
-  "import.fail": "Impor gagal: {msg}"
+  "import.fail": "Impor gagal: {msg}",
+  "import.fmt_title": "Persyaratan format (klik untuk memperluas)",
+  "import.fmt_sheet": "Nama lembar:",
+  "import.fmt_headers": "Baris 1 harus berupa header; kolom dicocokkan berdasarkan nama (urutan bebas, kolom ekstra diabaikan). Semua {n} kolom berikut wajib ada:",
+  "import.fmt_required": "Bidang wajib (baris ditolak jika kosong):",
+  "import.fmt_enum": "Bidang enumerasi (nilai harus persis seperti di bawah):",
+  "import.fmt_nonneg": "Bidang non-negatif (juga: episode ≥ 1):",
+  "import.fmt_date": "Kolom tanggal menerima sel tanggal Excel, nomor seri, atau teks YYYY-MM-DD; baris kosong dilewati.",
+  "import.fmt_dedup": "ID rekaman harus unik: duplikat dalam file atau yang sudah ada di basis data (mode tambah) ditolak.",
+  "import.fmt_sample": "Templat berisi 1 baris contoh — ganti atau hapus sebelum impor sungguhan. Pelanggaran kendala lunak hanya dihitung, tidak ditolak.",
+  "import.template": "Unduh templat",
+  "import.bad_ext": "Hanya file .xlsx yang didukung (bukan .xls)",
+  "import.soft": "Peringatan kendala lunak (hanya dihitung, baris disimpan)"
 }

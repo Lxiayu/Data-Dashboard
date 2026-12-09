@@ -581,5 +581,17 @@
   "import.rows_ok": "Filas insertadas",
   "import.rows_rejected": "Filas rechazadas",
   "import.done": "Importación completa: {ok} insertadas, {rej} rechazadas",
-  "import.fail": "Importación fallida: {msg}"
+  "import.fail": "Importación fallida: {msg}",
+  "import.fmt_title": "Requisitos de formato (clic para expandir)",
+  "import.fmt_sheet": "Nombre de la hoja:",
+  "import.fmt_headers": "La fila 1 debe ser el encabezado; las columnas se emparejan por nombre (orden libre, columnas extra ignoradas). Las {n} columnas siguientes son obligatorias:",
+  "import.fmt_required": "Campos obligatorios (fila rechazada si falta):",
+  "import.fmt_enum": "Campos de enumeración (valores exactos):",
+  "import.fmt_nonneg": "Campos no negativos (además: episodio ≥ 1):",
+  "import.fmt_date": "Las fechas aceptan celdas de fecha Excel, números de serie o texto YYYY-MM-DD; las filas vacías se omiten.",
+  "import.fmt_dedup": "Los ID de registro deben ser únicos: se rechazan duplicados en el archivo o ya existentes en la base (modo añadir).",
+  "import.fmt_sample": "La plantilla contiene una fila de ejemplo: sustitúyala o elimínela antes de importar. Las violaciones blandas se cuentan, no se rechazan.",
+  "import.template": "Descargar plantilla",
+  "import.bad_ext": "Solo se admiten archivos .xlsx (no .xls)",
+  "import.soft": "Avisos de restricciones blandas (solo se cuentan, filas conservadas)"
 }

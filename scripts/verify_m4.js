@@ -168,7 +168,8 @@ vm.runInContext("I18n.fetchJson = __readJson;", sandbox);
       /* value/data-v 属性是 API 契约数据值（中文枚举原值），非显示文本，剥离后再扫描；
          「模拟数据」为工作簿表名契约字面量（导入器按此名取表），同例剥离 */
       const htmlStr = String(raw).replace(/\s(?:value|data-v)="[^"]*"/g, "")
-        .replace(/「模拟数据」/g, "");
+        .replace(/「模拟数据」/g, "")
+        .replace(/<!--fmt-contract-->[\s\S]*?<!--\/fmt-contract-->/g, "");
       const cjk = CJK.exec(htmlStr);
       if (cjk) problems.push(`${label}: 残留中文 “…${htmlStr.slice(Math.max(0, cjk.index - 12), cjk.index + 12)}…”`);
       const leak = KEY_LEAK.exec(htmlStr);
@@ -196,7 +197,7 @@ vm.runInContext("I18n.fetchJson = __readJson;", sandbox);
     scan(`${lc}/drawer-record`, getEl("drawer").innerHTML);
     vm.runInContext("Live.openEntry()", sandbox);
     scan(`${lc}/drawer-entry`, getEl("drawer").innerHTML);
-    vm.runInContext("Live.openImport()", sandbox);
+    await vm.runInContext("Live.openImport()", sandbox);
     scan(`${lc}/drawer-import`, getEl("drawer").innerHTML);
     sandbox.__rec = sampleRec;
     vm.runInContext(`Live.panelItems = []; Live.tickerItems = [];

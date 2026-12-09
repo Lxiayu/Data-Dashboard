@@ -368,6 +368,19 @@ html[dir="rtl"] .ticker-track { animation-direction: reverse; }
   border-radius: var(--radius-ctl); padding: 8px 10px; font-size: 12px; margin: 10px 0;
 }
 .entry-actions { display: flex; gap: 10px; margin-top: 12px; }
+/* 导入抽屉：格式要求折叠块（契约字面量为中文数据，LTR 隔离） */
+.fmt-help { margin: 10px 0; font-size: 12px; }
+.fmt-help summary { cursor: pointer; color: var(--brand); user-select: none; }
+.fmt-body { border: 1px solid var(--line); border-radius: var(--radius-ctl); padding: 8px 10px; margin-top: 6px; max-height: 260px; overflow: auto; }
+.fmt-row { margin: 6px 0; color: var(--ink); }
+.fmt-row b { color: var(--sub); font-weight: 400; display: block; margin-bottom: 3px; }
+.fmt-chips { line-height: 1.9; }
+.contract-lit {
+  display: inline-block; direction: ltr; unicode-bidi: isolate;
+  border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; margin: 0 2px;
+  font-family: var(--mono); font-size: 11px; background: rgba(255,255,255,.85); color: var(--ink);
+}
+.fmt-enum { margin: 3px 0; }
 
 /* ---- M4 RTL 镜像（阿拉伯语，§9.4） ---- */
 html[dir="rtl"] #drawer { box-shadow: 12px 0 32px rgba(22,35,59,.16); }

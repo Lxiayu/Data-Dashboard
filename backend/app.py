@@ -17,7 +17,7 @@ from dataclasses import asdict
 from datetime import datetime
 from pathlib import Path
 
-from fastapi import Body, FastAPI, HTTPException, Request
+from fastapi import Body, FastAPI, HTTPException, Request, Response
 from fastapi.responses import StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -283,6 +283,23 @@ async def import_excel(request: Request, mode: str = "append", filename: str = "
     realtime.bus.publish("sync_status", {"source": "import", "ok": True, "delay_minutes": 0,
                                          "last_sync": datetime.now().isoformat(timespec="seconds")})
     return stats
+
+
+@app.get("/api/import/schema")
+def import_schema():
+    """导入格式契约（表名/39列/必填/枚举/非负），供前端「格式要求」提示渲染。"""
+    return importer.import_schema()
+
+
+@app.get("/api/import/template")
+async def import_template():
+    """下载导入模板：39 中文表头 + 1 行示例（硬约束全过、软约束干净）。"""
+    blob = await asyncio.to_thread(importer.build_template)
+    return Response(
+        content=blob,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": 'attachment; filename="import_template.xlsx"'},
+    )
 
 
 @app.get("/api/alerts")

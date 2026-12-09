@@ -364,7 +364,7 @@ const Live = {
   },
 
   /* ---------- Excel 批量导入抽屉（POST /api/import/excel） ---------- */
-  openImport() {
+  async openImport() {
     const drawer = $("#drawer");
     drawer.innerHTML = `
       <button class="close-x" title="${tr("common.close")}">×</button>
@@ -380,11 +380,14 @@ const Live = {
               <option value="replace">${tr("import.mode_replace")}</option>
             </select></label>
         </div></div>
+        <details class="fmt-help"><summary>${tr("import.fmt_title")}</summary>
+          <div id="im-fmt" class="fmt-body">…</div></details>
         <div id="im-warn" class="quality-banner" hidden>${tr("import.replace_warn")}</div>
         <div id="im-errors" class="entry-errors" hidden></div>
         <div id="im-result" hidden></div>
         <div class="entry-actions">
           <button type="submit" class="btn primary" id="im-submit">${tr("import.submit")}</button>
+          <a class="btn" href="/api/import/template" download>${tr("import.template")}</a>
           <button type="button" class="btn" id="im-cancel">${tr("entry.cancel")}</button>
         </div>
       </form>`;
@@ -393,6 +396,34 @@ const Live = {
     $("#im-cancel").addEventListener("click", closeDrawer);
     $("#im-mode").addEventListener("change", e => { $("#im-warn").hidden = e.target.value !== "replace"; });
     $("#import-form").addEventListener("submit", e => { e.preventDefault(); this.submitImport(); });
+    try {
+      const s = await api("/import/schema");
+      $("#im-fmt").innerHTML = this.renderImportSchema(s);
+    } catch (_) { $("#im-fmt").textContent = "—"; }
+  },
+
+  /* 格式契约渲染：中文表头/枚举原值是文件契约字面量（同「模拟数据」例），
+     用 fmt-contract 注释标记包裹，M4 扫描前剥离；标签文案走 i18n */
+  renderImportSchema(s) {
+    const lit = t => `<span class="contract-lit">${esc(t)}</span>`;
+    const chips = arr => arr.map(lit).join(" ");
+    const req = s.columns.filter(c => c.required);
+    const enums = s.columns.filter(c => c.enum);
+    const nonneg = s.columns.filter(c => c.non_negative);
+    return `<!--fmt-contract-->
+      <div class="fmt-row"><b>${tr("import.fmt_sheet")}</b>${lit("「" + s.sheet + "」")}</div>
+      <div class="fmt-row"><b>${tr("import.fmt_headers", { n: s.columns.length })}</b>
+        <div class="fmt-chips">${chips(s.columns.map(c => c.header))}</div></div>
+      <div class="fmt-row"><b>${tr("import.fmt_required")}</b>
+        <div class="fmt-chips">${chips(req.map(c => c.header))}</div></div>
+      <div class="fmt-row"><b>${tr("import.fmt_enum")}</b>
+        ${enums.map(c => `<div class="fmt-enum">${lit(c.header)} → ${chips(c.enum)}</div>`).join("")}</div>
+      <div class="fmt-row"><b>${tr("import.fmt_nonneg")}</b>
+        <div class="fmt-chips">${chips(nonneg.map(c => c.header))}</div></div>
+      <div class="fmt-row">${tr("import.fmt_date")}</div>
+      <div class="fmt-row">${tr("import.fmt_dedup")}</div>
+      <div class="fmt-row">${tr("import.fmt_sample")}</div>
+      <!--/fmt-contract-->`;
   },
 
   async submitImport() {
@@ -400,6 +431,7 @@ const Live = {
     const box = $("#im-errors"), out = $("#im-result"), btn = $("#im-submit");
     box.hidden = true; out.hidden = true;
     if (!f) { box.innerHTML = `<div>${tr("import.no_file")}</div>`; box.hidden = false; return; }
+    if (!/\.xlsx$/i.test(f.name)) { box.innerHTML = `<div>${tr("import.bad_ext")}</div>`; box.hidden = false; return; }
     const mode = $("#im-mode").value;
     btn.disabled = true; btn.textContent = tr("import.running");
     try {
@@ -415,7 +447,11 @@ const Live = {
           <div class="fg-item"><b>${tr("import.rows_rejected")}</b><span>${fmtNum(data.rows_rejected)}</span></div>
         </div>` + (Object.keys(data.hard_errors || {}).length
           ? `<div class="entry-errors">${Object.entries(data.hard_errors).map(([k, v]) =>
-            `<div>${esc(k)} × ${v}</div>`).join("")}</div>` : "");
+            `<div>${esc(k)} × ${v}</div>`).join("")}</div>` : "")
+        + (Object.keys(data.soft_violations || {}).length
+          ? `<div class="drawer-section-title">${tr("import.soft")}</div><div class="quality-banner">${
+            Object.entries(data.soft_violations).map(([k, v]) =>
+              `<div>${esc(tr("soft." + k))} × ${v}</div>`).join("")}</div>` : "");
       out.hidden = false;
       toast(tr("import.done", { ok: data.rows_ok, rej: data.rows_rejected }));
       loadBoard(true); loadRecords();
