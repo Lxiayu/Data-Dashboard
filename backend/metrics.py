@@ -237,7 +237,7 @@ def board_dub(c: sqlite3.Connection, f: Filters) -> dict:
     dubber = rows_dicts(c.execute(f"""SELECT dubber_id id, dubber_id name, COUNT(*) n,
         SUM(dub_result='一次通过') fp, SUM(dub_result IN ('一次通过','返修后通过')) delivered
         FROM v_version v WHERE {vw} AND dubber_id IS NOT NULL GROUP BY 1
-        HAVING delivered > 0 ORDER BY fp*1.0/delivered DESC LIMIT 15""", va))
+        HAVING delivered > 0 ORDER BY fp*1.0/delivered DESC, dubber_id LIMIT 15""", va))
     for x in dubber:
         x["fp_rate"] = ratio(x["fp"], x["delivered"])
     heat = rows_dicts(c.execute(f"""SELECT lang_code lang, dub_result res, COUNT(*) n
@@ -289,7 +289,7 @@ def board_version(c: sqlite3.Connection, f: Filters) -> dict:
         CAST(julianday(actual_launch_date)-julianday(planned_launch_date) AS INTEGER) delay_days,
         supplier_id, launch_status
         FROM v_version v WHERE {vw} AND actual_launch_date > planned_launch_date
-        ORDER BY delay_days DESC LIMIT 50""", va))
+        ORDER BY delay_days DESC, version_id LIMIT 50""", va))
     return {"kpis": kpis, "charts": {"gantt": gantt, "lang_coverage": r["langs_launched"],
             "delay_hist": delay_hist, "cycle_split": cycle_split}, "table": table}
 # ---------------------------------------------------------------- 5 内容审核
@@ -416,7 +416,7 @@ def board_effect(c: sqlite3.Connection, f: Filters) -> dict:
         revenue_30d, CAST(julianday(date(actual_launch_date,'+30 day'))-julianday(date('now')) AS INT) days_left
         FROM v_version v JOIN v_version_revenue r USING(version_id)
         WHERE {aw} AND date(v.actual_launch_date,'+30 day') > date('now')
-        ORDER BY actual_launch_date DESC LIMIT 50""", aa))
+        ORDER BY actual_launch_date DESC, version_id LIMIT 50""", aa))
     return {"kpis": kpis, "charts": {"lang_roi_cost": lang, "revenue_share": lang,
             "sentiment": sentiment, "topics": topics,
             "topics_note": "模拟聚类：由驳回原因/返工/完播/付费信号词典映射生成，非真实NLP聚类"},
@@ -527,7 +527,7 @@ def board_alerts(c: sqlite3.Connection, f: Filters) -> dict:
         COUNT(DISTINCT version_id) versions FROM fact_record f
         WHERE {fw} AND anomaly_flag='是' GROUP BY 1 ORDER BY records DESC""", fa))
     syncs = rows_dicts(c.execute("SELECT source, ok, rows, delay_minutes, message, created_at FROM sync_log ORDER BY id DESC LIMIT 20"))
-    alerts = rows_dicts(c.execute("SELECT * FROM alert ORDER BY COALESCE(last_seen, first_seen) DESC LIMIT 100"))
+    alerts = rows_dicts(c.execute("SELECT * FROM alert ORDER BY COALESCE(last_seen, first_seen) DESC, alert_id LIMIT 100"))
     r7_open = c.execute("SELECT 1 FROM alert WHERE rule_code='R7' "
                         "AND status IN ('open','accepted','in_progress') LIMIT 1").fetchone()
     return {"kpis": kpis, "severity": sev, "charts": {"delay_hist": delay_hist,
@@ -564,7 +564,7 @@ def record_detail(c: sqlite3.Connection, record_id: str) -> dict | None:
         ORDER BY stat_date""", [rec["version_id"]]))
     alerts = rows_dicts(c.execute("""SELECT * FROM alert WHERE version_id=?
         OR (version_id IS NULL AND lang_code=? AND status IN ('open','accepted','in_progress'))
-        ORDER BY COALESCE(last_seen, first_seen) DESC LIMIT 20""",
+        ORDER BY COALESCE(last_seen, first_seen) DESC, alert_id LIMIT 20""",
                                   [rec["version_id"], rec["lang_code"]]))
     return {"record": rec, "timeline": timeline, "alerts": alerts}
 

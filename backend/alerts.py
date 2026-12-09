@@ -212,7 +212,7 @@ def _r4(conn, c, langs) -> list[dict]:
         rows = conn.execute("""SELECT version_id, drama_id, record_id, episode,
             episode_cost, rework_rounds FROM v_version
             WHERE lang_code=? AND episode_cost > ? AND rework_rounds >= ?
-            ORDER BY episode_cost DESC LIMIT 50""", [lang, budget * ratio, min_rw])
+            ORDER BY episode_cost DESC, version_id LIMIT 50""", [lang, budget * ratio, min_rw])
         for r in rows:
             out.append({"key": _alert_key("R4", lang=lang, version=r["version_id"]),
                         "rule": "R4", "lang": lang, "drama": r["drama_id"],
@@ -478,7 +478,7 @@ def list_alerts(conn, status: str | None = None, severity: str | None = None,
         sql += " AND severity=?"; args.append(severity)
     if rule:
         sql += " AND rule_code=?"; args.append(rule)
-    sql += " ORDER BY COALESCE(last_seen, first_seen) DESC LIMIT ?"
+    sql += " ORDER BY COALESCE(last_seen, first_seen) DESC, alert_id LIMIT ?"
     args.append(max(1, min(limit, 500)))
     return [dict(r) for r in conn.execute(sql, args)]
 

@@ -141,11 +141,18 @@ KPI 强调色、图表系列渐变同步变化（轻玻璃拟态基底不变）�
   消除"每条查询重算 24k 行窗口函数"的开销；`metrics.py` 全部 SQL 与口径不变。
   实测首页聚合 851ms → ~90ms（冷）/ ~30ms（缓存，含客户端开销）。
 - **服务端响应缓存**：`/api/dashboard/{module}` 按 模块+规范化筛选+数据指纹
-  （事实表内容+预警状态）缓存于 LRU（128 条）；写入/处置/阈值变更即失效，SSE 刷新天然正确。
+  缓存于 LRU（128 条）；指纹为 `data_version` 写计数器（六张业务表的
+  INSERT/UPDATE/DELETE 触发器 +1，O(1) 读取），任何内容变化精确失效——
+  聚合指纹（count/sum）会漏掉状态型 UPDATE、成本跨语种互偿、处置流转、sync_log 写入。
 - **前端启动并行**：字典 / `/api/meta` / `/api/sync/status` 由串行瀑布改 `Promise.all`。
 - **切换不白屏**：旧画面保留到新数据到达（等待期图表网格淡显 `.chart-grid.loading`）；
   看板级客户端缓存 stale-while-revalidate：切回立即渲染上次响应，后台拉新、变化才重绘；
   语言切换强制重绘（`loadBoard(true)`）。
+- **正确性验收**：`uv run python scripts/verify_perf.py`（64 项：快照 vs 原始窗口口径
+  逐行 multiset、九看板缓存响应 vs 内存真值库深比对、触发器变异矩阵、指纹盲区、
+  串键/LRU/并发、处置全链路失效；TP 前缀测试行 finally 自动清理）；
+  `node scripts/verify_cache_client.js`（13 项：SWR 先旧后新必收敛真值、过期响应丢弃、
+  筛选串键、语言强制重绘；fetch 桩模拟服务端变化，不写库）。
 
 ## 关键口径
 

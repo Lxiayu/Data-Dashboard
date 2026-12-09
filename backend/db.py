@@ -193,6 +193,41 @@ CREATE TABLE IF NOT EXISTS config_log (
   operator   TEXT,
   created_at TEXT DEFAULT (datetime('now','localtime'))
 );
+
+-- 写计数器：任何业务表写入经触发器 +1，作为看板响应缓存的精确失效指纹
+-- （聚合指纹会漏掉状态型 UPDATE/成本互偿/处置流转/sync_log 写入等内容变化）
+CREATE TABLE IF NOT EXISTS data_version (
+  id INTEGER PRIMARY KEY CHECK (id=1), v INTEGER NOT NULL DEFAULT 0
+);
+INSERT OR IGNORE INTO data_version(id, v) VALUES (1, 0);
+CREATE TRIGGER IF NOT EXISTS trg_dv_fr_ai AFTER INSERT ON fact_record BEGIN
+  UPDATE data_version SET v=v+1 WHERE id=1; END;
+CREATE TRIGGER IF NOT EXISTS trg_dv_fr_ad AFTER DELETE ON fact_record BEGIN
+  UPDATE data_version SET v=v+1 WHERE id=1; END;
+CREATE TRIGGER IF NOT EXISTS trg_dv_fr_au AFTER UPDATE ON fact_record BEGIN
+  UPDATE data_version SET v=v+1 WHERE id=1; END;
+CREATE TRIGGER IF NOT EXISTS trg_dv_al_ai AFTER INSERT ON alert BEGIN
+  UPDATE data_version SET v=v+1 WHERE id=1; END;
+CREATE TRIGGER IF NOT EXISTS trg_dv_al_ad AFTER DELETE ON alert BEGIN
+  UPDATE data_version SET v=v+1 WHERE id=1; END;
+CREATE TRIGGER IF NOT EXISTS trg_dv_al_au AFTER UPDATE ON alert BEGIN
+  UPDATE data_version SET v=v+1 WHERE id=1; END;
+CREATE TRIGGER IF NOT EXISTS trg_dv_aa_ai AFTER INSERT ON alert_action BEGIN
+  UPDATE data_version SET v=v+1 WHERE id=1; END;
+CREATE TRIGGER IF NOT EXISTS trg_dv_cfg_ai AFTER INSERT ON app_config BEGIN
+  UPDATE data_version SET v=v+1 WHERE id=1; END;
+CREATE TRIGGER IF NOT EXISTS trg_dv_cfg_au AFTER UPDATE ON app_config BEGIN
+  UPDATE data_version SET v=v+1 WHERE id=1; END;
+CREATE TRIGGER IF NOT EXISTS trg_dv_cfg_ad AFTER DELETE ON app_config BEGIN
+  UPDATE data_version SET v=v+1 WHERE id=1; END;
+CREATE TRIGGER IF NOT EXISTS trg_dv_sl_ai AFTER INSERT ON sync_log BEGIN
+  UPDATE data_version SET v=v+1 WHERE id=1; END;
+CREATE TRIGGER IF NOT EXISTS trg_dv_rc_ai AFTER INSERT ON resource_calendar BEGIN
+  UPDATE data_version SET v=v+1 WHERE id=1; END;
+CREATE TRIGGER IF NOT EXISTS trg_dv_rc_ad AFTER DELETE ON resource_calendar BEGIN
+  UPDATE data_version SET v=v+1 WHERE id=1; END;
+CREATE TRIGGER IF NOT EXISTS trg_dv_rc_au AFTER UPDATE ON resource_calendar BEGIN
+  UPDATE data_version SET v=v+1 WHERE id=1; END;
 """
 
 # 默认配置（阈值/口径版本，改动留痕；设计文档 §11.1）
@@ -279,12 +314,11 @@ def rebuild_version_snapshot(conn: sqlite3.Connection) -> None:
         ) WHERE rn = 1""")
 
 
-def data_fingerprint(conn: sqlite3.Connection) -> tuple:
-    """看板响应缓存键的数据指纹：事实表内容 + 预警状态（任一变化即失效）。"""
-    r = conn.execute("""SELECT COUNT(*) n, COALESCE(MAX(rowid),0) m,
-        COALESCE(ROUND(SUM(revenue),2),0) rev, COALESCE(ROUND(SUM(episode_cost),2),0) cost
-        FROM fact_record""").fetchone()
-    a = conn.execute("""SELECT COUNT(*) n, COALESCE(MAX(rowid),0) m,
-        COALESCE(MAX(last_seen),'') ls, COALESCE(SUM(status='open'),0) op
-        FROM alert""").fetchone()
-    return (r["n"], r["m"], r["rev"], r["cost"], a["n"], a["m"], a["ls"], a["op"])
+def data_fingerprint(conn: sqlite3.Connection) -> int:
+    """看板响应缓存键的数据指纹：写计数器（触发器维护，O(1) 读取）。
+
+    任何业务表（fact_record/alert/alert_action/app_config/sync_log/resource_calendar）
+    的插入/更新/删除都 +1，缓存精确失效；聚合指纹（count/sum）会漏掉
+    状态型 UPDATE、成本跨语种互偿、处置流转、sync_log 写入等内容变化。
+    """
+    return conn.execute("SELECT v FROM data_version WHERE id=1").fetchone()[0]

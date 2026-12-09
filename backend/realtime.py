@@ -204,6 +204,7 @@ class Simulator:
 
     def __init__(self) -> None:
         self._task: asyncio.Task | None = None
+        self._inflight = None          # 在途写入线程 future（stop 需等其落库）
         self.interval = 3.0
         self.lang: str | None = None
         self.drama: str | None = None
@@ -239,13 +240,21 @@ class Simulator:
             except (asyncio.CancelledError, Exception):
                 pass
             self._task = None
+        # 取消不会终止 to_thread 的在途写线程：等其落库后再返回，
+        # 否则调用方（如验收清理）删完后仍可能落一条模拟器记录污染基线
+        if self._inflight is not None:
+            await asyncio.wrap_future(self._inflight)
+            self._inflight = None
         return self.status()
 
     async def _run(self) -> None:
+        loop = asyncio.get_running_loop()
         while True:
             rec = await asyncio.to_thread(self._generate)
             if rec is not None:
-                res = await asyncio.to_thread(append_records, [rec], "simulator")
+                self._inflight = loop.run_in_executor(None, append_records, [rec], "simulator")
+                res = await self._inflight
+                self._inflight = None
                 self.generated += res["inserted"]
             await asyncio.sleep(self.interval)
 
