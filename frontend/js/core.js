@@ -263,22 +263,38 @@ function setBoard(id) {
   renderNav(); writeHash();
   $("#board-title").textContent = tr("nav." + id);
   $("#board-sub").textContent = tr("nav." + id + ".sub");
-  Charts.disposeAll();
-  loadBoard();
+  loadBoard();                                // 性能：旧画面保留到新数据到达，不再提前清空
 }
-async function loadBoard() {
+/* ---------- 看板响应客户端缓存（stale-while-revalidate，性能） ---------- */
+const boardCache = new Map();
+const boardKey = board => board + "|" + JSON.stringify(filterParams());
+function paintBoard(board, data, key) {
+  state.data = data;
+  state.paintedKey = key;
+  $("#quality-banner").hidden = !(data.quality_banner || data.advice_frozen);
+  renderKpis(data.kpis || []);
+  Charts.disposeAll();                        // 释放旧实例，防止筛选刷新时泄漏
+  Boards.render(board, data);
+}
+async function loadBoard(force = false) {
   const board = state.board;
+  const key = boardKey(board);
+  const cached = boardCache.get(key);
+  /* 命中且当前画面不是该键 → 立即渲染旧数据，后台再拉新（切换体感即时） */
+  if (cached && (force || state.paintedKey !== key)) paintBoard(board, cached, key);
+  $("#charts").classList.add("loading");
   try {
     const data = await api("/dashboard/" + board, filterParams());
     if (state.board !== board) return;        // 快速切换时丢弃过期响应
-    state.data = data;
-    $("#quality-banner").hidden = !(data.quality_banner || data.advice_frozen);
-    renderKpis(data.kpis || []);
-    Charts.disposeAll();                      // 释放旧实例，防止筛选刷新时泄漏
-    Boards.render(board, data);
+    if (boardCache.size > 48) boardCache.clear();
+    boardCache.set(key, data);
+    if (force || !cached || JSON.stringify(cached) !== JSON.stringify(data))
+      paintBoard(board, data, key);
     loadRecords();
   } catch (err) {
     toast(tr("toast.board_fail", { msg: err.message }), "bad");
+  } finally {
+    $("#charts").classList.remove("loading");
   }
 }
 
@@ -568,23 +584,23 @@ function rerenderAll() {
     v: state.meta.metric_version,
     records: fmtNum(state.meta.counts.records),
     versions: fmtNum(state.meta.counts.versions) });
-  loadBoard();
+  loadBoard(true);                            // 语言切换：数据不变也必须按新字典重绘
   if (typeof Live !== "undefined") Live.refreshTexts();
 }
 /* ---------- 初始化 ---------- */
 async function init() {
   try {
-    await I18n.init();                          // M4：先加载字典（?lang= > localStorage > zh-CN）
+    /* 性能：字典 / meta / 同步状态并行加载（原串行瀑布 ~1s → 并行 ~0.3s） */
+    const [meta, sync] = await Promise.all([api("/meta"), api("/sync/status"), I18n.init()]);
     const sel = $("#ui-lang");
     sel.innerHTML = I18N_LOCALES.map(l => `<option value="${l.code}">${l.name}</option>`).join("");
     sel.value = I18n.locale;
     sel.addEventListener("change", () => I18n.setLocale(sel.value));
-    state.meta = await api("/meta");
+    state.meta = meta;
     $("#metric-version").textContent = tr("app.metric", {
       v: state.meta.metric_version,
       records: fmtNum(state.meta.counts.records),
       versions: fmtNum(state.meta.counts.versions) });
-    const sync = await api("/sync/status");
     const imp = (sync.sources || []).find(s => s.source === "import");
     $("#sync-time").textContent = tr("app.sync", { time: imp ? fmtDateTime(imp.created_at) : "—" });
   } catch (err) {

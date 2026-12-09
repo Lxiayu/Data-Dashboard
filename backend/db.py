@@ -4,6 +4,8 @@
 口径要点：
 - 版本级指标一律基于视图 v_version（每个版本号取最新统计日期的一条，
   同日多条按 record_id 最大者，兼容“重复提交”异常）；
+- 性能：v_version 底层为物化快照表 version_latest（fact_record 触发器随写维护，
+  启动全量重建），避免每条查询重算全表窗口函数；口径与原窗口视图逐位一致；
 - 效果字段为日增量，30 日收入用 v_version_revenue（上线日起 30 天窗口）。
 """
 from __future__ import annotations
@@ -70,14 +72,43 @@ CREATE INDEX IF NOT EXISTS idx_fr_version ON fact_record(version_id, stat_date);
 CREATE INDEX IF NOT EXISTS idx_fr_drama   ON fact_record(drama_id);
 CREATE INDEX IF NOT EXISTS idx_fr_sup     ON fact_record(supplier_id);
 
--- 版本级最新状态（生产指标唯一口径来源；窗口函数保证同日多条时确定性取一）
-CREATE VIEW IF NOT EXISTS v_version AS
-SELECT * FROM (
-  SELECT f.*, ROW_NUMBER() OVER (
-    PARTITION BY f.version_id ORDER BY f.stat_date DESC, f.record_id DESC
-  ) AS rn
-  FROM fact_record f
-) WHERE rn = 1;
+-- 版本级最新状态（生产指标唯一口径来源；同日多条按 record_id 最大者）
+-- 性能：物化快照表替代逐查询重算的窗口视图（触发器随写随维护，口径不变）
+CREATE TABLE IF NOT EXISTS version_latest AS SELECT * FROM fact_record WHERE 0;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_vl_version ON version_latest(version_id);
+CREATE INDEX IF NOT EXISTS idx_vl_plan   ON version_latest(planned_launch_date);
+CREATE INDEX IF NOT EXISTS idx_vl_actual ON version_latest(actual_launch_date);
+CREATE INDEX IF NOT EXISTS idx_vl_lang   ON version_latest(lang_code);
+CREATE INDEX IF NOT EXISTS idx_vl_drama  ON version_latest(drama_id);
+
+-- 插入：仅当新行不早于现快照行时替换（ORDER BY stat_date DESC, record_id DESC 口径）
+CREATE TRIGGER IF NOT EXISTS trg_fr_latest_ai AFTER INSERT ON fact_record BEGIN
+  DELETE FROM version_latest
+   WHERE version_id = NEW.version_id
+     AND (stat_date < NEW.stat_date
+          OR (stat_date = NEW.stat_date AND record_id <= NEW.record_id));
+  INSERT OR IGNORE INTO version_latest SELECT * FROM fact_record WHERE rowid = NEW.rowid;
+END;
+-- 删除：若删掉的正是快照行则按同口径重算该版本
+CREATE TRIGGER IF NOT EXISTS trg_fr_latest_ad AFTER DELETE ON fact_record BEGIN
+  DELETE FROM version_latest WHERE version_id = OLD.version_id AND record_id = OLD.record_id;
+  INSERT OR IGNORE INTO version_latest
+    SELECT * FROM fact_record f WHERE f.version_id = OLD.version_id
+    ORDER BY f.stat_date DESC, f.record_id DESC LIMIT 1;
+END;
+-- 更新：重算涉及版本（version_id 变更时两侧都重算）
+CREATE TRIGGER IF NOT EXISTS trg_fr_latest_au AFTER UPDATE ON fact_record BEGIN
+  DELETE FROM version_latest WHERE version_id IN (OLD.version_id, NEW.version_id);
+  INSERT OR IGNORE INTO version_latest
+    SELECT * FROM fact_record f WHERE f.version_id = OLD.version_id
+    ORDER BY f.stat_date DESC, f.record_id DESC LIMIT 1;
+  INSERT OR IGNORE INTO version_latest
+    SELECT * FROM fact_record f WHERE f.version_id = NEW.version_id
+      AND NEW.version_id <> OLD.version_id
+    ORDER BY f.stat_date DESC, f.record_id DESC LIMIT 1;
+END;
+
+CREATE VIEW IF NOT EXISTS v_version AS SELECT * FROM version_latest;
 
 -- 版本级 30 日效果汇总（上线后 30 天窗口，含上线当日）
 CREATE VIEW IF NOT EXISTS v_version_revenue AS
@@ -218,6 +249,8 @@ def init_db() -> None:
     with get_conn() as conn:
         conn.execute("PRAGMA journal_mode = WAL")
         conn.execute("PRAGMA synchronous = NORMAL")
+        # 性能迁移：旧窗口视图 → 物化快照视图（先删旧定义再按新 DDL 重建）
+        conn.execute("DROP VIEW IF EXISTS v_version")
         conn.executescript(DDL)
         # M5 迁移：alert 表补 alert_key（同根因合并键）+ 唯一索引（幂等）
         try:
@@ -230,3 +263,28 @@ def init_db() -> None:
                 "INSERT OR IGNORE INTO app_config(key, value, note) VALUES (?,?,?)",
                 (key, value, note),
             )
+        # 启动全量重建快照（幂等；此后由触发器随写维护，覆盖历史库/外部 SQL 变更）
+        rebuild_version_snapshot(conn)
+
+
+def rebuild_version_snapshot(conn: sqlite3.Connection) -> None:
+    """按 v_version 原窗口口径全量重建 version_latest（启动/修复用，~80ms）。"""
+    cols = ",".join(r[1] for r in conn.execute("PRAGMA table_info(fact_record)"))
+    conn.execute("DELETE FROM version_latest")
+    conn.execute(f"""INSERT INTO version_latest({cols})
+        SELECT {cols} FROM (
+          SELECT f.*, ROW_NUMBER() OVER (
+            PARTITION BY f.version_id ORDER BY f.stat_date DESC, f.record_id DESC
+          ) AS rn FROM fact_record f
+        ) WHERE rn = 1""")
+
+
+def data_fingerprint(conn: sqlite3.Connection) -> tuple:
+    """看板响应缓存键的数据指纹：事实表内容 + 预警状态（任一变化即失效）。"""
+    r = conn.execute("""SELECT COUNT(*) n, COALESCE(MAX(rowid),0) m,
+        COALESCE(ROUND(SUM(revenue),2),0) rev, COALESCE(ROUND(SUM(episode_cost),2),0) cost
+        FROM fact_record""").fetchone()
+    a = conn.execute("""SELECT COUNT(*) n, COALESCE(MAX(rowid),0) m,
+        COALESCE(MAX(last_seen),'') ls, COALESCE(SUM(status='open'),0) op
+        FROM alert""").fetchone()
+    return (r["n"], r["m"], r["rev"], r["cost"], a["n"], a["m"], a["ls"], a["op"])

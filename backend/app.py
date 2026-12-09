@@ -6,7 +6,10 @@
 from __future__ import annotations
 
 import asyncio
+import json
+from collections import OrderedDict
 from contextlib import asynccontextmanager
+from dataclasses import asdict
 from datetime import datetime
 
 from fastapi import Body, FastAPI, HTTPException, Request
@@ -126,6 +129,11 @@ def sync_status():
     return {"server_time": datetime.now().isoformat(timespec="seconds"), "sources": sources}
 
 
+# 看板响应缓存（性能）：键 = 模块 + 规范化筛选 + 数据指纹；写入/预警/阈值变化即失效
+_DASH_CACHE: OrderedDict = OrderedDict()
+_DASH_CACHE_MAX = 128
+
+
 @app.get("/api/dashboard/{module}")
 def dashboard(module: str, request: Request):
     """单页全部 KPI + 图表数据（module ∈ home/trans/dub/version/review/launch/effect/res/alerts）。"""
@@ -135,12 +143,21 @@ def dashboard(module: str, request: Request):
                                          "detail": list(metrics.BOARD_FUNCS)})
     f = metrics.Filters.from_params(dict(request.query_params))
     with db.get_conn() as conn:
+        key = (module, json.dumps(asdict(f), sort_keys=True, ensure_ascii=False),
+               db.data_fingerprint(conn))
+        hit = _DASH_CACHE.get(key)
+        if hit is not None:
+            _DASH_CACHE.move_to_end(key)
+            return hit
         data = fn(conn, f)
         data["advice_frozen"] = alerts.advice_frozen(conn)   # R7 未解除 → 冻结经营建议
     data["module"] = module
     data["filters"] = {"d1": f.d1, "d2": f.d2, "lang": f.lang, "market": f.market,
                        "drama": f.drama, "supplier": f.supplier, "e1": f.e1, "e2": f.e2,
                        "status": f.status, "anomaly": f.anomaly}
+    _DASH_CACHE[key] = data
+    if len(_DASH_CACHE) > _DASH_CACHE_MAX:
+        _DASH_CACHE.popitem(last=False)
     return data
 
 

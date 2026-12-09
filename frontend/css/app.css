@@ -222,7 +222,9 @@ details.ms[open] > summary { border-color: var(--brand); color: var(--brand); }
 .kpi-na { font-size: 11px; color: var(--na); margin-top: 2px; }
 .kpi-fraction { font-size: 11px; color: var(--sub); margin-top: 3px; font-family: var(--mono); }
 /* ---- 图表网格 ---- */
-.chart-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 12px; }
+.chart-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 12px; transition: opacity .18s ease; }
+/* 性能：拉取新数据期间旧画面保留并淡显，不再白屏等待 */
+.chart-grid.loading { opacity: .55; pointer-events: none; }
 .chart-card {
   background: var(--card); backdrop-filter: blur(14px);
   border: 1px solid var(--line); border-radius: var(--radius-card);
