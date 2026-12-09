@@ -593,5 +593,16 @@
   "import.fmt_sample": "The template contains one sample row — replace or delete it before importing. Soft-constraint violations are counted, not rejected.",
   "import.template": "Download template",
   "import.bad_ext": "Only .xlsx files are supported (.xls is not)",
-  "import.soft": "Soft-constraint warnings (counted only, rows kept)"
+  "import.soft": "Soft-constraint warnings (counted only, rows kept)",
+  "edit.button": "Edit",
+  "edit.title": "Edit Record",
+  "edit.sub": "Production & status fields are editable; effect figures are append-only",
+  "edit.submit": "Save Changes",
+  "edit.done": "Saved {id}",
+  "edit.no_changes": "No changes detected",
+  "edit.immutable_hint": "Dimmed fields are append-only effect figures and cannot be edited; to correct them, delete the row and re-enter it",
+  "edit.delete": "Delete Record",
+  "edit.delete_confirm": "Delete record {id}? This cannot be undone.",
+  "edit.deleted": "Deleted {id}",
+  "edit.delete_fail": "Delete failed: {msg}"
 }

@@ -34,9 +34,11 @@ backend/            FastAPI 后端
   app.py            API 入口（dashboard / records / alerts / config / stream / simulator）+ 静态托管
 scripts/            检查与验收脚本
   verify_m1.py      M1 验收（A01–A04，11 项）
-  verify_m3.py      M3 验收（U2/U3：写入/SSE/模拟器，19 项，自动清理测试数据）
+  verify_m3.py      M3 验收（U2/U3：写入/SSE/模拟器/修改/删除，32 项，自动清理测试数据）
   verify_m4.js      M4 验收（U4：9 语言覆盖率/无残留中文/RTL/Intl，40 项）
   verify_m5.py      M5 验收（A07–A10：R1–R7 触发/门控/简报/处置/留痕，31 项，自动清理并恢复快照）
+  verify_import.py  导入通道验收（G1：三模式/校验/契约/模板，13 项，自动清理恢复基线）
+  verify_packaged.py 打包净目录验收（导入 replace/去重 + B+C 修改删除 + 前端资源，12 项）
   smoke_frontend.js 前端无头冒烟（九看板渲染 + 筛选联动 + 实时面板/跑马灯）
   extract_i18n_keys.js 提取代码中使用的 i18n 键（字典维护辅助）
 data/               运行数据（SQLite 库、导入报告；git 忽略，可重新生成）
@@ -97,7 +99,13 @@ KPI 强调色、图表系列渐变同步变化（轻玻璃拟态基底不变）�
 - **实时展示**：新记录 ≤2s 进入右侧滚动面板（上限 50 条、顶部滑入、筛选外淡显标注）
   与底部跑马灯（最近 20 条、约 60px/s、hover 暂停）；命中当前筛选时 2s 防抖刷新
   KPI（countUp 从旧值续滚）与图表。
-- **验收**：`uv run python scripts/verify_m3.py`（19 项，含 SSE 推送时延/缺口补发/模拟器，
+- **记录纠错（B+C）**：`PUT /api/records/{id}` 仅允许改生产/状态字段（约 30 个），
+  效果流水（观看/完播/付费/收入/评论，日增量跨日求和）与主键不可变，违反返回 400；
+  校验与写入同口径（硬约束 + 软约束），身份字段变更自动同步版本号/周期等派生字段；
+  `DELETE /api/records/{id}` 硬删除并留痕。两者均写 sync_log、提交后广播
+  `record_updated` / `record_deleted` SSE、触发受影响语种预警增量评估（删除可自动解除预警）；
+  快照与缓存指纹由触发器随写维护。前端记录详情抽屉提供「编辑/删除」入口（删除需确认）。
+- **验收**：`uv run python scripts/verify_m3.py`（32 项，含 SSE 推送时延/缺口补发/模拟器/修改删除，
   结束自动清理测试数据）；`node scripts/smoke_frontend.js`（含实时面板/跑马灯路径）。
 
 ## 多语言界面（M4）
@@ -181,7 +189,7 @@ KPI 强调色、图表系列渐变同步变化（轻玻璃拟态基底不变）�
 - [x] M3 写入 API + SSE + 滚动面板/跑马灯 + 录入表单/模拟器（U2/U3）
 - [x] M4 九语言 i18n + RTL + Intl 本地化格式（U4）
 - [x] M5 预警引擎 R1–R7 + 简报 + 处置闭环（A07–A10）；整体回归 A01–A10 全绿
-      （M1 11/11 · M3 19/19 · M4 40/40 · M5 31/31 · 前端冒烟通过）
+      （M1 11/11 · M3 32/32 · M4 40/40 · M5 31/31 · 前端冒烟通过）
 ## Windows 打包与部署（目标机无 Python / 无 Node）
 
 产物为 **PyInstaller onedir** 便携目录：解释器与全部依赖冻结在内，目标机零安装。

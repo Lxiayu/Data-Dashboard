@@ -6,15 +6,20 @@
    ============================================================ */
 "use strict";
 
-async function postJSON(path, body) {
+async function reqJSON(method, path, body) {
   const res = await fetch("/api" + path, {
-    method: "POST", headers: { "Content-Type": "application/json" },
+    method, headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body ?? {}),
   });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data?.detail?.message || String(res.status));
+  if (!res.ok) {
+    const err = new Error(data?.detail?.message || String(res.status));
+    err.detail = data?.detail;   // 校验错误明细（errors 数组）供表单逐条展示
+    throw err;
+  }
   return data;
 }
+async function postJSON(path, body) { return reqJSON("POST", path, body); }
 
 const Live = {
   es: null, lastSeq: 0, retryIdx: 0, retries: [1000, 2000, 5000, 10000],
@@ -78,6 +83,8 @@ const Live = {
       const d = JSON.parse(e.data);
       this.handleRecord(d.record, d.source, d.seq);
     });
+    es.addEventListener("record_updated", e => this.handleMutation(JSON.parse(e.data), false));
+    es.addEventListener("record_deleted", e => this.handleMutation(JSON.parse(e.data), true));
     es.addEventListener("sync_status", e => {
       const d = JSON.parse(e.data);
       if (d.ok) this.setSyncTime(d.last_sync);
@@ -134,6 +141,19 @@ const Live = {
       clearTimeout(this.refreshTimer);
       this.refreshTimer = setTimeout(() => loadBoard(), 2000);  // 2s 防抖增量刷新
     }
+  },
+
+  /* 它端修改/删除：刷新看板与明细；详情抽屉正开着该记录时同步重开/关闭 */
+  handleMutation(d, deleted) {
+    const seq = d.seq || 0;
+    if (this.lastSeq && seq > this.lastSeq + 1) loadBoard();   // seq 缺口 → 全量重拉
+    this.lastSeq = Math.max(this.lastSeq, seq);
+    const id = deleted ? d.record_id : (d.record || {}).record_id;
+    if (state.openRecordId && state.openRecordId === id) {
+      if (deleted) closeDrawer(); else openRecord(id);
+    }
+    clearTimeout(this.refreshTimer);
+    this.refreshTimer = setTimeout(() => { loadBoard(); loadRecords(); }, 800);
   },
 
   matchesFilters(rec) {
@@ -361,6 +381,103 @@ const Live = {
       box.hidden = false;
     }
     btn.disabled = false;
+  },
+
+  /* ---------- 记录编辑抽屉（B+C：生产/状态字段可改，效果流水只读） ---------- */
+  EDIT_IMMUTABLE: ["viewers", "complete_viewers", "payers", "revenue", "comments"],
+  openEdit(rec) {
+    state.openRecordId = null;   // 编辑中不被它端 mutation 事件重开详情覆盖表单
+    const drawer = $("#drawer");
+    drawer.innerHTML = `
+      <button class="close-x" title="${tr("common.close")}">×</button>
+      <h2>${tr("edit.title")} · <bdi>${esc(rec.record_id)}</bdi></h2>
+      <div class="drawer-sub">PUT /api/records/${esc(rec.record_id)} · ${tr("edit.sub")}</div>
+      <form id="edit-form">
+        ${this.entryGroupTask()}${this.entryGroupCost()}${this.entryGroupQuality()}${this.entryGroupEffect()}
+        <div class="quality-banner">${tr("edit.immutable_hint")}</div>
+        <div id="edit-errors" class="entry-errors" hidden></div>
+        <div class="entry-actions">
+          <button type="submit" class="btn primary" id="ed-submit">${tr("edit.submit")}</button>
+          <button type="button" class="btn" id="ed-cancel">${tr("entry.cancel")}</button>
+        </div>
+      </form>`;
+    drawer.hidden = false; $("#drawer-mask").hidden = false;
+    drawer.querySelector(".close-x").addEventListener("click", closeDrawer);
+    $("#ed-cancel").addEventListener("click", closeDrawer);
+    for (const k of ["stat_date", "drama_id", "lang_code", "episode", "inbound_date",
+      "planned_launch_date", "actual_launch_date", "supplier_id", "translator_id", "dubber_id",
+      "trans_words", "dub_minutes", "labor_hours", "outsource_cost", "episode_cost",
+      "trans_result", "rework_rounds", "dub_result", "review_status", "reject_reason",
+      "review_hours", "launch_status", "viewers", "complete_viewers", "payers", "revenue",
+      "comments", "sentiment", "delay_minutes"]) {
+      const el = $("#en-" + k);
+      if (el) el.value = rec[k] == null ? "" : rec[k];
+    }
+    for (const k of this.EDIT_IMMUTABLE) $("#en-" + k).disabled = true;
+    const upd = () => {
+      const d = $("#en-drama_id").value, l = $("#en-lang_code").value, ep = +$("#en-episode").value || 0;
+      $("#en-version").textContent = d && l && ep ? `${d}-${l}-${String(ep).padStart(2, "0")}` : "—";
+    };
+    ["en-drama_id", "en-lang_code", "en-episode"].forEach(id => $("#" + id).addEventListener("change", upd));
+    upd();
+    $("#en-reject_reason").disabled = rec.review_status !== "驳回";
+    $("#en-review_status").addEventListener("change", e => {
+      const rr = $("#en-reject_reason");
+      rr.disabled = e.target.value !== "驳回";
+      if (rr.disabled) rr.value = "";
+    });
+    $("#edit-form").addEventListener("submit", e => { e.preventDefault(); this.submitEdit(rec); });
+  },
+
+  async submitEdit(rec) {
+    const val = id => $("#" + id).value.trim();
+    const num = id => { const v = val(id); return v === "" ? undefined : Number(v); };
+    const m = state.meta;
+    const drama = m.dramas.find(d => d.drama_id === val("en-drama_id"));
+    const lang = m.languages.find(l => l.lang_code === val("en-lang_code"));
+    const changes = {
+      stat_date: val("en-stat_date"), drama_id: val("en-drama_id"),
+      drama_name: drama ? drama.drama_name : val("en-drama_id"),
+      lang_code: val("en-lang_code"), episode: num("en-episode"),
+    };
+    if (drama) changes.genre = drama.genre;
+    if (lang) changes.lang_name = lang.lang_name;
+    /* 可空字段：清空 → null（允许抹掉原值）；后端对未变化字段不计入 changed */
+    for (const k of ["inbound_date", "planned_launch_date", "actual_launch_date", "supplier_id",
+      "translator_id", "dubber_id", "trans_result", "dub_result", "review_status",
+      "reject_reason", "launch_status"])
+      changes[k] = val("en-" + k) || null;
+    for (const k of ["trans_words", "dub_minutes", "labor_hours", "outsource_cost",
+      "episode_cost", "review_hours", "sentiment"]) {
+      const v = num("en-" + k);
+      changes[k] = v === undefined ? null : v;
+    }
+    for (const k of ["rework_rounds", "delay_minutes"]) {   // 非空 int：留空保持原值
+      const v = num("en-" + k);
+      if (v !== undefined) changes[k] = v;
+    }
+    const btn = $("#ed-submit"), box = $("#edit-errors");
+    btn.disabled = true; box.hidden = true;
+    try {
+      const res = await reqJSON("PUT", "/records/" + encodeURIComponent(rec.record_id), changes);
+      toast(res.changed.length ? tr("edit.done", { id: rec.record_id }) : tr("edit.no_changes"));
+      closeDrawer(); loadBoard(true); loadRecords();
+    } catch (err) {
+      const errText = e => /^[a-z_]+$/.test(e) && I18n.has("soft." + e) ? tr("soft." + e) : e;
+      const list = err.detail && err.detail.errors ? err.detail.errors.map(errText) : [err.message];
+      box.innerHTML = list.map(t => `<div>${esc(t)}</div>`).join("");
+      box.hidden = false;
+    }
+    btn.disabled = false;
+  },
+
+  async deleteRecord(rec) {
+    if (!confirm(tr("edit.delete_confirm", { id: rec.record_id }))) return;
+    try {
+      await reqJSON("DELETE", "/records/" + encodeURIComponent(rec.record_id));
+      toast(tr("edit.deleted", { id: rec.record_id }));
+      closeDrawer(); loadBoard(true); loadRecords();
+    } catch (err) { toast(tr("edit.delete_fail", { msg: err.message }), "bad"); }
   },
 
   /* ---------- Excel 批量导入抽屉（POST /api/import/excel） ---------- */

@@ -455,10 +455,17 @@ async function openRecord(recordId) {
       <div class="drawer-section-title">${tr("drawer.alerts")}</div>
       ${d.alerts.length ? `<div id="rec-alerts">${dataTable([{ key:"alert_id", label:tr("col.alert_id") }, { key:"rule_code", label:tr("col.rule") },
         { key:"severity", label:tr("col.severity"), fmt:v => esc(te(v)) }, { key:"status", label:tr("col.status"), fmt:v => esc(te(v)) }], d.alerts)}</div>`
-        : `<div class="empty-hint">${tr("drawer.no_alerts")}</div>`}`;
+        : `<div class="empty-hint">${tr("drawer.no_alerts")}</div>`}
+      <div class="entry-actions">
+        <button type="button" class="btn" id="rec-edit">${tr("edit.button")}</button>
+        <button type="button" class="btn danger" id="rec-delete">${tr("edit.delete")}</button>
+      </div>`;
+    state.openRecordId = recordId;
     $("#drawer").hidden = false; $("#drawer-mask").hidden = false;
     $("#drawer .close-x").addEventListener("click", closeDrawer);
     if (d.alerts.length) bindTableRows($("#rec-alerts"), d.alerts, r => openAlert(r.alert_id));
+    $("#rec-edit").addEventListener("click", () => Live.openEdit(rec));
+    $("#rec-delete").addEventListener("click", () => Live.deleteRecord(rec));
   } catch (err) { toast(tr("toast.record_fail", { msg: err.message }), "bad"); }
 }
 /* ---------- 预警简报抽屉（M5：五段式 + 证据 + 下钻 + 处置闭环） ---------- */
@@ -573,7 +580,7 @@ async function openVersion(versionId) {
     else toast(tr("toast.no_window_records"), "bad");
   } catch (err) { toast(tr("toast.drill_fail", { msg: err.message }), "bad"); }
 }
-function closeDrawer() { $("#drawer").hidden = true; $("#drawer-mask").hidden = true; }
+function closeDrawer() { $("#drawer").hidden = true; $("#drawer-mask").hidden = true; state.openRecordId = null; }
 
 /* ---------- 语言切换全量重渲染（I18n.setLocale 回调，不刷新页面） ---------- */
 function rerenderAll() {

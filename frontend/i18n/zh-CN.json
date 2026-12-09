@@ -593,5 +593,16 @@
   "import.fmt_sample": "模板含 1 行示例数据，正式导入前请替换或删除；软约束违规仅告警不拒行。",
   "import.template": "下载模板",
   "import.bad_ext": "仅支持 .xlsx 文件（不支持 .xls）",
-  "import.soft": "软约束告警（仅统计，未拒行）"
+  "import.soft": "软约束告警（仅统计，未拒行）",
+  "edit.button": "编辑",
+  "edit.title": "编辑记录",
+  "edit.sub": "生产/状态字段可改；效果流水只增不改",
+  "edit.submit": "保存修改",
+  "edit.done": "已保存 {id}",
+  "edit.no_changes": "没有检测到改动",
+  "edit.immutable_hint": "灰色字段为效果流水（只增），不可修改；如需纠错请删除该行后重新录入",
+  "edit.delete": "删除记录",
+  "edit.delete_confirm": "确定删除记录 {id}？删除后不可恢复。",
+  "edit.deleted": "已删除 {id}",
+  "edit.delete_fail": "删除失败：{msg}"
 }

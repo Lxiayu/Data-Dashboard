@@ -593,5 +593,16 @@
   "import.fmt_sample": "Templat berisi 1 baris contoh — ganti atau hapus sebelum impor sungguhan. Pelanggaran kendala lunak hanya dihitung, tidak ditolak.",
   "import.template": "Unduh templat",
   "import.bad_ext": "Hanya file .xlsx yang didukung (bukan .xls)",
-  "import.soft": "Peringatan kendala lunak (hanya dihitung, baris disimpan)"
+  "import.soft": "Peringatan kendala lunak (hanya dihitung, baris disimpan)",
+  "edit.button": "Edit",
+  "edit.title": "Edit catatan",
+  "edit.sub": "Field produksi/status dapat diubah; angka efek hanya tambah",
+  "edit.submit": "Simpan perubahan",
+  "edit.done": "Tersimpan {id}",
+  "edit.no_changes": "Tidak ada perubahan terdeteksi",
+  "edit.immutable_hint": "Field redup adalah angka efek hanya-tambah dan tidak dapat diedit; untuk koreksi, hapus baris lalu input ulang",
+  "edit.delete": "Hapus catatan",
+  "edit.delete_confirm": "Hapus catatan {id}? Tidak dapat dibatalkan.",
+  "edit.deleted": "Terhapus {id}",
+  "edit.delete_fail": "Gagal menghapus: {msg}"
 }

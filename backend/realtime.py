@@ -186,6 +186,106 @@ def append_records(items: list[dict], source: str = "manual") -> dict:
             "seq_range": [seqs[0], seqs[-1]] if seqs else None,
             "record_ids": [d["record_id"] for d in inserted]}
 
+# B+C 纠错口径：生产/状态字段可改；主键与效果流水（日增量，跨日求和）不可变
+IMMUTABLE_FIELDS = {"record_id", "viewers", "complete_viewers", "payers", "revenue", "comments"}
+EDITABLE_FIELDS = [c for c in COLUMNS if c not in IMMUTABLE_FIELDS]
+
+
+def update_record(record_id: str, changes: dict) -> tuple[str | None, dict | list]:
+    """修改单条记录的生产/状态字段（与 append_records 同一套硬/软校验口径）。
+
+    返回 (error_code, data)：成功 data={ok, record, changed}；error_code ∈
+    not_found / empty_changes / field_not_editable / validation_failed。
+    触发器随写维护 version_latest 快照与 data_version 缓存指纹，无需手动失效。
+    """
+    if not isinstance(changes, dict) or not changes:
+        return "empty_changes", []
+    bad = [k for k in changes if k in IMMUTABLE_FIELDS or k in ("source", "created_at")]
+    unknown = [k for k in changes if k not in COLUMNS and k not in ("source", "created_at")]
+    if bad or unknown:
+        return "field_not_editable", sorted(bad + unknown)
+    with db.WRITE_LOCK, db.get_conn() as conn:
+        row = conn.execute("SELECT * FROM fact_record WHERE record_id=?",
+                           (record_id,)).fetchone()
+        if row is None:
+            return "not_found", []
+        old = dict(row)
+        merged = {c: old[c] for c in COLUMNS}
+        merged.update(changes)
+        # 与写入同口径的派生补全：身份字段变化时同步派生字段（显式给出的除外）
+        if "lang_code" in changes:
+            li = conn.execute(
+                "SELECT MAX(lang_name) lang_name, MAX(market) market, MAX(currency) currency "
+                "FROM fact_record WHERE lang_code=?", (merged["lang_code"],)).fetchone()
+            for k in ("lang_name", "market", "currency"):
+                if k not in changes:
+                    merged[k] = li[k]
+        if "drama_id" in changes and "genre" not in changes:
+            merged["genre"] = conn.execute(
+                "SELECT MAX(genre) FROM fact_record WHERE drama_id=?",
+                (merged["drama_id"],)).fetchone()[0]
+        if any(k in changes for k in ("drama_id", "lang_code", "episode")) and "version_id" not in changes:
+            merged["version_id"] = f"{merged['drama_id']}-{merged['lang_code']}-{int(merged['episode']):02d}"
+        if any(k in changes for k in ("inbound_date", "actual_launch_date")) and "cycle_days" not in changes:
+            merged["cycle_days"] = (
+                (date.fromisoformat(merged["actual_launch_date"])
+                 - date.fromisoformat(merged["inbound_date"])).days
+                if merged["inbound_date"] and merged["actual_launch_date"] else None)
+        if "anomaly_type" in changes and "anomaly_flag" not in changes:
+            merged["anomaly_flag"] = "是" if merged["anomaly_type"] else "否"
+        try:
+            rec = RecordIn.model_validate(merged)
+        except ValidationError as e:
+            return "validation_failed", [
+                f"{'.'.join(str(x) for x in err['loc'])}: {err['msg']}" for err in e.errors()]
+        merged = rec.model_dump(mode="json")
+        errs = soft_violations(merged)
+        if errs:
+            return "validation_failed", errs
+        changed = [k for k in EDITABLE_FIELDS if merged[k] != old[k]]
+        if not changed:
+            return None, {"ok": True, "record": merged, "changed": []}
+        conn.execute(
+            f"UPDATE fact_record SET {','.join(k + '=?' for k in changed)} WHERE record_id=?",
+            [merged[k] for k in changed] + [record_id])
+        conn.execute(
+            "INSERT INTO sync_log(source, ok, rows, delay_minutes, message) VALUES (?,?,?,?,?)",
+            ("manual", 1, 1, 0, f"修改记录 {record_id}（{', '.join(changed)}）"))
+    # 事务提交后再广播；评估带上旧行，语种变更时新旧语种都复核
+    bus.publish("record_updated", {"record": merged, "changed": changed, "source": "manual"})
+    bus.publish("sync_status", {"source": "manual", "ok": True, "delay_minutes": 0,
+                                "last_sync": datetime.now().isoformat(timespec="seconds")})
+    try:
+        from . import alerts
+        alerts.evaluate_after_write([old, merged])
+    except Exception as exc:  # pragma: no cover
+        print(f"[alerts] incremental evaluate failed: {exc}")
+    return None, {"ok": True, "record": merged, "changed": changed}
+
+
+def delete_record(record_id: str) -> tuple[str | None, dict]:
+    """删除单条记录（硬删除 + sync_log 留痕）；预警自动解除由增量评估驱动。"""
+    with db.WRITE_LOCK, db.get_conn() as conn:
+        row = conn.execute("SELECT * FROM fact_record WHERE record_id=?",
+                           (record_id,)).fetchone()
+        if row is None:
+            return "not_found", {}
+        old = dict(row)
+        conn.execute("DELETE FROM fact_record WHERE record_id=?", (record_id,))
+        conn.execute(
+            "INSERT INTO sync_log(source, ok, rows, delay_minutes, message) VALUES (?,?,?,?,?)",
+            ("manual", 1, 1, 0, f"删除记录 {record_id}（{old['version_id']}）"))
+    bus.publish("record_deleted", {"record_id": record_id, "record": old, "source": "manual"})
+    bus.publish("sync_status", {"source": "manual", "ok": True, "delay_minutes": 0,
+                                "last_sync": datetime.now().isoformat(timespec="seconds")})
+    try:
+        from . import alerts
+        alerts.evaluate_after_write([old])
+    except Exception as exc:  # pragma: no cover
+        print(f"[alerts] incremental evaluate failed: {exc}")
+    return None, {"ok": True, "record_id": record_id}
+
+
 class Simulator:
     """演示数据流：每 interval_sec 生成 1 条记录（§7.1）。
 

@@ -593,5 +593,16 @@
   "import.fmt_sample": "Mẫu có 1 dòng ví dụ — hãy thay hoặc xóa trước khi nhập chính thức. Vi phạm ràng buộc mềm chỉ đếm, không từ chối.",
   "import.template": "Tải mẫu",
   "import.bad_ext": "Chỉ hỗ trợ tệp .xlsx (không hỗ trợ .xls)",
-  "import.soft": "Cảnh báo ràng buộc mềm (chỉ đếm, giữ dòng)"
+  "import.soft": "Cảnh báo ràng buộc mềm (chỉ đếm, giữ dòng)",
+  "edit.button": "Sửa",
+  "edit.title": "Sửa bản ghi",
+  "edit.sub": "Có thể sửa trường sản xuất/trạng thái; số liệu hiệu ứng chỉ thêm không sửa",
+  "edit.submit": "Lưu thay đổi",
+  "edit.done": "Đã lưu {id}",
+  "edit.no_changes": "Không thấy thay đổi",
+  "edit.immutable_hint": "Trường mờ là số liệu hiệu ứng chỉ thêm, không thể sửa; để sửa, hãy xóa dòng rồi nhập lại",
+  "edit.delete": "Xóa bản ghi",
+  "edit.delete_confirm": "Xóa bản ghi {id}? Không thể hoàn tác.",
+  "edit.deleted": "Đã xóa {id}",
+  "edit.delete_fail": "Xóa thất bại: {msg}"
 }

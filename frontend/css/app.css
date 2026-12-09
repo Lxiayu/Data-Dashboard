@@ -91,6 +91,8 @@ body::before {
 }
 .btn:hover:not(:disabled) { border-color: var(--brand); color: var(--brand); }
 .btn:disabled { opacity: .5; cursor: not-allowed; }
+.btn.danger { color: var(--bad); border-color: var(--bad); }
+.btn.danger:hover:not(:disabled) { background: var(--bad); color: #fff; }
 .btn.primary {
   background: linear-gradient(135deg, var(--brand), var(--brand2));
   color: #fff; border-color: transparent;

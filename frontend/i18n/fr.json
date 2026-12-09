@@ -593,5 +593,16 @@
   "import.fmt_sample": "Le modèle contient une ligne d'exemple — remplacez-la ou supprimez-la avant l'import. Les violations souples sont comptées, pas rejetées.",
   "import.template": "Télécharger le modèle",
   "import.bad_ext": "Seuls les fichiers .xlsx sont pris en charge (pas .xls)",
-  "import.soft": "Avertissements souples (comptés, lignes conservées)"
+  "import.soft": "Avertissements souples (comptés, lignes conservées)",
+  "edit.button": "Modifier",
+  "edit.title": "Modifier l'enregistrement",
+  "edit.sub": "Champs de production/statut modifiables ; les chiffres d'effet sont en ajout seul",
+  "edit.submit": "Enregistrer",
+  "edit.done": "Enregistré {id}",
+  "edit.no_changes": "Aucune modification détectée",
+  "edit.immutable_hint": "Les champs grisés sont des chiffres d'effet en ajout seul, non modifiables ; pour les corriger, supprimez la ligne puis ressaisissez-la",
+  "edit.delete": "Supprimer l'enregistrement",
+  "edit.delete_confirm": "Supprimer l'enregistrement {id} ? Action irréversible.",
+  "edit.deleted": "Supprimé {id}",
+  "edit.delete_fail": "Échec de la suppression : {msg}"
 }

@@ -593,5 +593,16 @@
   "import.fmt_sample": "O modelo contém uma linha de exemplo — substitua ou exclua antes de importar. Violações brandas são contadas, não rejeitadas.",
   "import.template": "Baixar modelo",
   "import.bad_ext": "Apenas arquivos .xlsx são suportados (não .xls)",
-  "import.soft": "Avisos de restrições brandas (apenas contados, linhas mantidas)"
+  "import.soft": "Avisos de restrições brandas (apenas contados, linhas mantidas)",
+  "edit.button": "Editar",
+  "edit.title": "Editar registro",
+  "edit.sub": "Campos de produção/estado editáveis; números de efeito somente acréscimo",
+  "edit.submit": "Salvar alterações",
+  "edit.done": "Salvo {id}",
+  "edit.no_changes": "Nenhuma alteração detectada",
+  "edit.immutable_hint": "Campos esmaecidos são números de efeito somente acréscimo e não podem ser editados; para corrigir, exclua a linha e reinsira",
+  "edit.delete": "Excluir registro",
+  "edit.delete_confirm": "Excluir o registro {id}? Não pode ser desfeito.",
+  "edit.deleted": "Excluído {id}",
+  "edit.delete_fail": "Falha ao excluir: {msg}"
 }

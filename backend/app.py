@@ -236,6 +236,32 @@ def create_records(payload=Body(...)):
     return realtime.append_records(items, source)
 
 
+@app.put("/api/records/{record_id}")
+def update_record(record_id: str, payload: dict = Body(...)):
+    """修改生产/状态字段（B+C 纠错）：效果流水字段不可变，校验与写入同口径。"""
+    err, data = realtime.update_record(record_id, payload)
+    if err == "not_found":
+        raise HTTPException(404, detail={"code": err, "message": f"记录不存在: {record_id}"})
+    if err == "empty_changes":
+        raise HTTPException(400, detail={"code": err, "message": "请求体须为非空字段对象"})
+    if err == "field_not_editable":
+        raise HTTPException(400, detail={"code": err,
+                                         "message": f"字段不可修改（效果流水只增）: {', '.join(data)}",
+                                         "detail": data})
+    if err == "validation_failed":
+        raise HTTPException(422, detail={"code": err, "message": "; ".join(data), "errors": data})
+    return data
+
+
+@app.delete("/api/records/{record_id}")
+def delete_record(record_id: str):
+    """删除单条记录（硬删除 + 留痕），预警随增量评估自动解除。"""
+    err, data = realtime.delete_record(record_id)
+    if err == "not_found":
+        raise HTTPException(404, detail={"code": err, "message": f"记录不存在: {record_id}"})
+    return data
+
+
 @app.post("/api/import/excel")
 async def import_excel(request: Request, mode: str = "append", filename: str = "upload.xlsx",
                        path: str | None = None):

@@ -593,5 +593,16 @@
   "import.fmt_sample": "La plantilla contiene una fila de ejemplo: sustitúyala o elimínela antes de importar. Las violaciones blandas se cuentan, no se rechazan.",
   "import.template": "Descargar plantilla",
   "import.bad_ext": "Solo se admiten archivos .xlsx (no .xls)",
-  "import.soft": "Avisos de restricciones blandas (solo se cuentan, filas conservadas)"
+  "import.soft": "Avisos de restricciones blandas (solo se cuentan, filas conservadas)",
+  "edit.button": "Editar",
+  "edit.title": "Editar registro",
+  "edit.sub": "Los campos de producción/estado son editables; las cifras de efecto son de solo adición",
+  "edit.submit": "Guardar cambios",
+  "edit.done": "Guardado {id}",
+  "edit.no_changes": "No se detectaron cambios",
+  "edit.immutable_hint": "Los campos atenuados son cifras de efecto de solo adición y no se pueden editar; para corregirlos, elimine la fila y vuelva a introducirla",
+  "edit.delete": "Eliminar registro",
+  "edit.delete_confirm": "¿Eliminar el registro {id}? No se puede deshacer.",
+  "edit.deleted": "Eliminado {id}",
+  "edit.delete_fail": "Error al eliminar: {msg}"
 }

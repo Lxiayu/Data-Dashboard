@@ -121,9 +121,11 @@ def main():
           and "模拟数据" in d.get("detail", {}).get("message", ""), str(d)[:160])
     bad.unlink(missing_ok=True)
 
-    # 清理：删除测试行 + 重评估，恢复 24,000 基线
+    # 清理：删除测试行 + 测试批次留痕（import_batch / sync_log）+ 重评估，恢复 24,000 基线
     conn = sqlite3.connect(db.DB_PATH)
     conn.execute("DELETE FROM fact_record WHERE record_id IN (?,?)", TEST_IDS)
+    conn.execute("DELETE FROM import_batch WHERE filename='verify.xlsx'")
+    conn.execute("DELETE FROM sync_log WHERE source='import' AND message LIKE 'verify.xlsx batch=%'")
     conn.commit()
     n = conn.execute("SELECT COUNT(*) c FROM fact_record").fetchone()[0]
     conn.close()

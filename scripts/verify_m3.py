@@ -192,6 +192,43 @@ def main() -> int:
     n_sim = conn.execute("SELECT COUNT(*) FROM fact_record WHERE source='simulator'").fetchone()[0]
     check("simulator 行已入库", n_sim >= 3, f"rows={n_sim}")
 
+    # ---- B+C 纠错：PUT 修改生产/状态字段 / DELETE 删除（校验与写入同口径） ----
+    sse3 = SseClient(BASE + "/api/stream")
+    st, res = req("PUT", f"/api/records/{rid908}", {"episode_cost": 6100.0})
+    check("PUT 修改 episode_cost", st == 200 and res.get("ok") is True
+          and res.get("changed") == ["episode_cost"], str(res)[:80])
+    st, det = req("GET", f"/api/records/{rid908}")
+    check("修改后详情生效", st == 200 and det["record"]["episode_cost"] == 6100.0)
+    ev = sse3.wait_for(lambda e: e["event"] == "record_updated"
+                       and e["data"].get("record", {}).get("record_id") == rid908)
+    check("record_updated SSE 推送（带 seq）", ev is not None and ev["id"] == ev["data"].get("seq"))
+    st, res = req("PUT", f"/api/records/{rid908}", {"viewers": 999})
+    check("效果流水字段不可改 → 400", st == 400
+          and res.get("detail", {}).get("code") == "field_not_editable", str(res)[:80])
+    st, res = req("PUT", f"/api/records/{rid908}", {"review_status": "驳回"})
+    errs = res.get("detail", {}).get("errors", [])
+    check("修改仍过软约束（驳回缺原因 422）", st == 422 and "reject_reason_missing" in errs, str(errs))
+    st, det = req("GET", f"/api/records/{rid908}")
+    check("校验拒绝后原值未动", det["record"]["review_status"] == "通过")
+    st, res = req("PUT", "/api/records/R99999", {"episode_cost": 1})
+    check("修改不存在记录 → 404", st == 404)
+    st, res = req("PUT", f"/api/records/{rid908}", {"episode_cost": 6100.0})
+    check("无改动 PUT → changed 为空", st == 200 and res.get("changed") == [])
+    st, res = req("PUT", f"/api/records/{rid908}", {"episode": 910})
+    check("身份字段变更自动重拼 version_id", st == 200
+          and res.get("record", {}).get("version_id") == "D01-EN-910"
+          and "version_id" in res.get("changed", []), str(res)[:80])
+    st, res = req("DELETE", f"/api/records/{rid909}")
+    check("DELETE 删除记录", st == 200 and res.get("ok") is True)
+    ev = sse3.wait_for(lambda e: e["event"] == "record_deleted"
+                       and e["data"].get("record_id") == rid909)
+    check("record_deleted SSE 推送", ev is not None)
+    st, _ = req("GET", f"/api/records/{rid909}")
+    check("删除后详情 404", st == 404)
+    st, _ = req("DELETE", f"/api/records/{rid909}")
+    check("重复删除 → 404", st == 404)
+    sse3.close()
+
     # ---- 清理测试数据，恢复 M1 基线 ----
     conn.execute("DELETE FROM fact_record WHERE source IN ('manual','api','simulator')")
     conn.execute("DELETE FROM sync_log WHERE source IN ('manual','api','simulator')")
