@@ -150,6 +150,30 @@ for (const f of ["i18n.js", "core.js", "charts.js", "boards.js", "live.js"]) {
       if (Live.tickerItems.length !== 20) throw new Error("跑马灯未截断到 20");`, sandbox);
     console.log("LIVE panel/ticker/filters OK");
   } catch (err) { fail++; console.error("LIVE FAIL:", err.message); }
+  // 堆叠层级回归：backdrop-filter 使筛选栏/卡片各自成堆叠上下文，
+  // 弹层 z-index 跨不出父上下文，故筛选栏整体层级必须介于 ticker 与 topbar 之间
+  try {
+    const css = fs.readFileSync(path.join(ROOT, "frontend", "css", "app.css"), "utf8");
+    const rule = sel => {
+      const m = css.match(new RegExp(sel.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\s*\\{([^}]*)\\}"));
+      if (!m) throw new Error("缺少规则 " + sel);
+      return m[1];
+    };
+    const z = (body, sel) => {
+      const m = body.match(/z-index:\s*(\d+)/);
+      if (!m) throw new Error(sel + " 缺少 z-index");
+      return +m[1];
+    };
+    const fb = rule("#filterbar"), pop = rule(".ms-pop");
+    if (!/position:\s*(relative|absolute|fixed|sticky)/.test(fb))
+      throw new Error("#filterbar 需定位才能让 z-index 生效");
+    if (!/position:\s*absolute/.test(pop) || z(pop, ".ms-pop") <= 0)
+      throw new Error(".ms-pop 需绝对定位且正 z-index");
+    const zf = z(fb, "#filterbar"), zt = z(rule("#topbar"), "#topbar"), zk = z(rule("#ticker"), "#ticker");
+    if (!(zk < zf && zf < zt))
+      throw new Error(`层级序错误 ticker(${zk}) < filterbar(${zf}) < topbar(${zt})`);
+    console.log(`STACK filterbar z=${zf} (ticker ${zk} < ${zf} < topbar ${zt}) OK`);
+  } catch (err) { fail++; console.error("STACK FAIL:", err.message); }
   console.log(fail ? `SMOKE FAILED (${fail})` : "SMOKE ALL PASS");
   process.exit(fail ? 1 : 0);
 })();

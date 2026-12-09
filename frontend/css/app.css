@@ -140,8 +140,12 @@ body::before {
 .stream-placeholder { color: var(--na); font-size: 12px; line-height: 1.7; }
 
 /* ---- 筛选栏 ---- */
+/* 注意：backdrop-filter 会创建堆叠上下文，子级 .ms-pop 的 z-index 跨不出去；
+   下方 .kpi-card/.chart-card/.table-card 同样因 backdrop-filter 自成上下文且
+   DOM 顺序在后，会把弹层盖住。故筛选栏整体提层：36 > ticker 35、< topbar 40。 */
 #filterbar {
   display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+  position: relative; z-index: 36;
   background: var(--card); backdrop-filter: blur(14px);
   border: 1px solid var(--line); border-radius: var(--radius-card);
   padding: 10px 12px; box-shadow: var(--shadow);
