@@ -21,8 +21,11 @@ a = Analysis(
     hiddenimports=collect_submodules("uvicorn"),
     hookspath=[],
     runtime_hooks=[],
-    excludes=["tkinter", "matplotlib", "numpy", "pandas", "pytest"],
+    excludes=["tkinter", "matplotlib", "numpy", "pandas", "pytest",
+              "unittest", "pydoc", "pydoc_data", "lib2to3", "turtledemo",
+              "idlelib", "ensurepip", "venv"],
     noarchive=False,
+    optimize=2,  # 去 docstring 字节码：pyz 更小、加载更快
 )
 pyz = PYZ(a.pure)
 exe = EXE(

@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import threading
 from collections import OrderedDict
 from contextlib import asynccontextmanager
 from dataclasses import asdict
@@ -42,14 +43,29 @@ async def _daily_reevaluate():
             print(f"[alerts] daily evaluate failed: {exc}")
 
 
+_FIRST_EVAL = threading.Event()   # 启动全量评估完成信号（后台化，不阻塞端口就绪）
+
+
+async def _initial_evaluate():
+    """启动全量评估后台化：其余看板/SSE/写入立即就绪；
+    预警族端点经 _FIRST_EVAL 等待首评完成（≤10s），口径不变。"""
+    try:
+        await asyncio.to_thread(alerts.run_full)
+    except Exception as exc:  # pragma: no cover
+        print(f"[alerts] initial evaluate failed: {exc}")
+    finally:
+        _FIRST_EVAL.set()
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     db.init_db()
     realtime.bus.attach_loop(asyncio.get_running_loop())
-    await asyncio.to_thread(alerts.run_full)      # 启动全量评估（M5）
+    first = asyncio.create_task(_initial_evaluate())
     daily = asyncio.create_task(_daily_reevaluate())
     yield
     daily.cancel()
+    first.cancel()
     await realtime.sim.stop()
 
 
@@ -220,6 +236,7 @@ def create_records(payload=Body(...)):
 def alerts_list(status: str | None = None, severity: str | None = None,
                 rule: str | None = None, limit: int = 200):
     """预警列表（第 9 看板台账）。"""
+    _FIRST_EVAL.wait(timeout=10)   # 首载等待启动全评（已后台化，不拖慢其余看板）
     with db.get_conn() as conn:
         return {"alerts": alerts.list_alerts(conn, status, severity, rule, limit)}
 
@@ -233,6 +250,7 @@ def alerts_evaluate():
 @app.get("/api/alerts/{alert_id}")
 def alert_brief(alert_id: str):
     """结构化简报：五段式 + 证据 + 下钻参数 + 处置历史（§11.3）。"""
+    _FIRST_EVAL.wait(timeout=10)
     with db.get_conn() as conn:
         data = alerts.brief(conn, alert_id)
     if data is None:
@@ -243,6 +261,7 @@ def alert_brief(alert_id: str):
 @app.post("/api/alerts/{alert_id}/action")
 def alert_action(alert_id: str, payload: dict = Body(...)):
     """处置闭环：{action, reason, operator}，理由必填（A09），写 alert_action（A10）。"""
+    _FIRST_EVAL.wait(timeout=10)
     action = (payload.get("action") or "").strip()
     reason = payload.get("reason") or ""
     operator = (payload.get("operator") or "").strip() or None

@@ -197,3 +197,17 @@ powershell -ExecutionPolicy Bypass -File scripts/build_win.ps1
 未签名 exe 首次运行可能触发 SmartScreen：「更多信息 → 仍要运行」。
 路径解析见 `backend/paths.py`（冻结感知：BASE_DIR=exe 旁可写，BUNDLE_DIR=_internal 只读）；
 入口 `run_app.py` 开发模式亦可用：`uv run python run_app.py`。
+
+### 启动性能（实测）
+
+- 进程启动 → `/api/health` 就绪：**约 1.1s**（热启动，见日志 `[startup] 服务就绪`）；
+  新副本冷启动约 2.6s（含首跑种子库复制）。优化前同环境实测约 12~14s。
+- 关键优化：
+  1. 单实例探测只探"有监听"的端口，且探活绕过系统代理——此前 urllib 默认走代理，
+     11 个空端口各等满 1s 超时，凭空给启动加约 11s（本次提速的主因）；
+  2. 启动全量预警评估后台化（`_FIRST_EVAL` 事件），不阻塞端口就绪；
+     预警族端点等待首评完成（≤10s）后返回，口径不变；
+  3. 浏览器改为就绪轮询（0.2s 间隔、上限 30s）后打开，替代固定 1.2s 延时的错误页观感；
+  4. spec `optimize=2`（去 docstring 字节码）+ 扩充 excludes，冻结体积更小。
+- 启动分段计时（imports / 数据目录就绪 / 服务就绪）打印到控制台并落 `logs/server.log`，
+  可在目标机复核；首跑 Defender/SmartScreen 扫描 `_internal/` 可能另加数秒一次性开销。
