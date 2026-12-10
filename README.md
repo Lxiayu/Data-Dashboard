@@ -39,7 +39,7 @@ scripts/            检查与验收脚本
   verify_m5.py      M5 验收（A07–A10：R1–R7 触发/门控/简报/处置/留痕，31 项，自动清理并恢复快照）
   verify_import.py  导入通道验收（G1：三模式/校验/契约/模板，13 项，自动清理恢复基线）
   verify_packaged.py 打包净目录验收（导入 replace/去重 + B+C 修改删除 + 前端资源，12 项）
-  verify_security.py 安全加固验收（回环守卫 Host/Origin + 启动自检，17 项）
+  verify_security.py 安全加固验收（回环守卫 Host/Origin + 启动自检/资源准入，23 项）
   smoke_frontend.js 前端无头冒烟（九看板渲染 + 筛选联动 + 实时面板/跑马灯）
   extract_i18n_keys.js 提取代码中使用的 i18n 键（字典维护辅助）
 data/               运行数据（SQLite 库、导入报告；git 忽略，可重新生成）
@@ -204,16 +204,18 @@ powershell -ExecutionPolicy Bypass -File scripts/build_win.ps1
 
 规格见 `packaging/dashboard.spec`：datas 携带 `frontend/` 与种子 `data/localization.db`；
 `hiddenimports=collect_submodules("uvicorn")` 防漏协议模块；onedir（非 onefile）保证启动速度与可写数据目录。
-`backend.app` 直接引用 `importer`，PyInstaller 据此自动收集 openpyxl——打包版 Excel 导入开箱可用。
+`backend.app` 直接引用 `importer`，PyInstaller 据此自动收集 openpyxl——打包版 Excel 导入开箱可用；
+openpyxl 为惰性加载（仅导入/模板时加载），启动常驻内存更低。
 
 ### 目标机使用
 
 1. **解压前右键 zip → 属性 → 勾选「解除锁定」再解压**（去掉互联网标记，避免大部分 SmartScreen 提示）；
 2. 解压到普通用户可写目录（如 `D:\工具\`、桌面/下载；路径含中文/空格均可），
    **勿放 Program Files / Windows 等受保护位置**，无需也不要用管理员权限运行；
-   系统盘保持数 GB 空闲（所在盘剩余 <200MB 时程序拒绝启动并提示，<1GB 警告）；
+   程序所在盘与系统盘（C 盘）都保持数 GB 空闲（任一所在盘剩余 <200MB 时程序拒绝启动并提示，<1GB 警告）；
+   机器内存建议 ≥4GB（可用内存 <500MB 拒启，<1GB 不自动开浏览器，控制台提示手动访问）；
 3. 双击 `LocalizationDashboard.exe`：首跑自动在 exe 旁生成 `data/localization.db`（24,000 行基线）与 `logs/`，
-   并自动打开浏览器 http://127.0.0.1:8000/ ；
+   并自动打开浏览器 http://127.0.0.1:8000/ （内存紧张时不自动开，按控制台提示手动访问）；
 4. 关闭控制台窗口即停止服务；再次双击为单实例（只开浏览器，不重复起服务）；
 5. 8000 被占用时自动顺延 8001~8010 并打开实际地址；
 6. 数据迁移/备份 = 拷贝 exe 旁 `data/` 目录；整目录拷贝即整体迁移；**重装系统前务必备份 `data/`**。
@@ -223,9 +225,10 @@ powershell -ExecutionPolicy Bypass -File scripts/build_win.ps1
 zip 内附 `使用说明.txt`（上述步骤 + 杀软误报还原/排除指引）。
 未签名 exe 首次运行可能触发 SmartScreen：「更多信息 → 仍要运行」。
 
-**安全加固**：服务仅绑 127.0.0.1 且带 Host/Origin 回环守卫（DNS rebinding 与恶意网页
-跨站调用一律 403，局域网/公网不可达）；启动自检数据目录可写与磁盘空间；
-无自启动/注册表操作、不执行外来代码、不要管理员权限。验收：`uv run python scripts/verify_security.py`（17 项）。
+**安全加固与资源自律**：服务仅绑 127.0.0.1 且带 Host/Origin 回环守卫（DNS rebinding 与恶意网页
+跨站调用一律 403，局域网/公网不可达）；启动自检数据目录可写、exe 盘与系统盘空间、可用内存/提交余量，
+不足则中文提示拒启；openpyxl 惰性加载、日志 2MB×3 滚动封顶，不做压垮低配机器的"最后一根稻草"；
+无自启动/注册表操作、不执行外来代码、不要管理员权限。验收：`uv run python scripts/verify_security.py`（23 项）。
 路径解析见 `backend/paths.py`（冻结感知：BASE_DIR=exe 旁可写，BUNDLE_DIR=_internal 只读）；
 入口 `run_app.py` 开发模式亦可用：`uv run python run_app.py`。
 

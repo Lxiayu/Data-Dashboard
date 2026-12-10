@@ -24,7 +24,7 @@ from datetime import date, datetime, timedelta
 from io import BytesIO
 from pathlib import Path
 
-from openpyxl import Workbook, load_workbook
+# openpyxl 惰性加载（资源自律）：仅导入/模板功能用到，启动不常驻，省数十 MB 内存
 
 from . import db
 from .schemas import (
@@ -192,6 +192,7 @@ def import_workbook(xlsx: Path, force: bool = False, mode: str | None = None,
         if mode == "append" and existing:
             seen = {r["record_id"] for r in conn.execute("SELECT record_id FROM fact_record")}
 
+    from openpyxl import load_workbook  # 惰性加载：首次导入才付出加载成本
     wb = load_workbook(xlsx, read_only=True, data_only=True)
     try:
         ws = wb["模拟数据"]
@@ -341,6 +342,7 @@ TEMPLATE_SAMPLE = {
 
 def build_template() -> bytes:
     """生成导入模板 xlsx：「模拟数据」表 = 39 中文表头 + 1 行示例（导入前请替换/删除）。"""
+    from openpyxl import Workbook  # 惰性加载
     wb = Workbook()
     ws = wb.active
     ws.title = "模拟数据"

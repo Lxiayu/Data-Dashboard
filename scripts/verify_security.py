@@ -130,6 +130,38 @@ def env_checks():
         check("正常环境自检通过（探针文件已清理）",
               not (Path(td) / ".write_probe").exists())
 
+        # 内存准入（注入 mem=(可用物理MB, 可用提交MB)）
+        try:
+            run_app._env_check(data_dir=Path(td), base_dir=ROOT, mem=(300, 4000))
+            check("可用内存 <500MB → 拒绝启动", False, "未退出")
+        except SystemExit as e:
+            check("可用内存 <500MB → 拒绝启动", e.code == 1, str(e.code))
+        try:
+            run_app._env_check(data_dir=Path(td), base_dir=ROOT, mem=(4000, 200))
+            check("提交余量 <300MB → 拒绝启动", False, "未退出")
+        except SystemExit as e:
+            check("提交余量 <300MB → 拒绝启动", e.code == 1, str(e.code))
+        r = run_app._env_check(data_dir=Path(td), base_dir=ROOT, mem=(800, 4000))
+        check("可用内存 <1GB → 警告放行并返回内存值（浏览器闸门依据）", r == 800, str(r))
+        r = run_app._env_check(data_dir=Path(td), base_dir=ROOT, mem=(4000, 8000))
+        check("内存充足 → 放行", r == 4000, str(r))
+        r = run_app._env_check(data_dir=Path(td), base_dir=ROOT, mem=(-1, -1))
+        check("内存未知（非 Windows）→ 跳过检查", r == -1, str(r))
+
+        # 系统盘濒满（exe 在他盘）：仅对注入的系统盘路径返回低空间
+        sysd = Path(td) / "sysdrive"
+        try:
+            shutil.disk_usage = (lambda p: types.SimpleNamespace(free=100 * 1024 * 1024)
+                                 if Path(p) == sysd else real_usage(p))
+            try:
+                run_app._env_check(data_dir=Path(td), base_dir=ROOT,
+                                   mem=(4000, 8000), sys_drive=sysd)
+                check("系统盘濒满（exe 在他盘）→ 拒绝启动", False, "未退出")
+            except SystemExit as e:
+                check("系统盘濒满（exe 在他盘）→ 拒绝启动", e.code == 1, str(e.code))
+        finally:
+            shutil.disk_usage = real_usage
+
 
 def main():
     sys.stdout.reconfigure(encoding="utf-8")
