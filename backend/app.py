@@ -18,7 +18,7 @@ from datetime import datetime
 from pathlib import Path
 
 from fastapi import Body, FastAPI, HTTPException, Request, Response
-from fastapi.responses import StreamingResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
 from . import alerts, db, importer, metrics, paths, realtime
@@ -85,6 +85,41 @@ async def _static_no_cache(request: Request, call_next):
     if p.startswith(("/css/", "/js/", "/i18n/")) or p in ("/", "/index.html"):
         resp.headers["Cache-Control"] = "no-cache"
     return resp
+
+
+_LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1"}
+
+
+def _hostname_only(value: str) -> str:
+    """从 Host/Origin 头提取主机名：去协议、端口与 IPv6 方括号，统一小写。"""
+    v = value.strip().lower()
+    if "://" in v:                       # Origin: http://127.0.0.1:8000
+        v = v.split("://", 1)[1]
+    v = v.split("/", 1)[0]               # Origin 可能带路径
+    if v.startswith("["):                # IPv6 字面量 [::1]:8000
+        return v[1:v.find("]")] if "]" in v else ""
+    return v.rsplit(":", 1)[0] if ":" in v else v
+
+
+@app.middleware("http")
+async def _loopback_guard(request: Request, call_next):
+    """回环守卫（安全加固）：服务只供本机使用，封死外部可达路径。
+
+    - Host 必须是回环名：DNS rebinding 攻击中解析虽指向 127.0.0.1，
+      但 Host 头仍是攻击者域名 → 403；
+    - 带 Origin 的请求（浏览器跨站表单/脚本会携带）来源也须回环，
+      堵恶意网页对本地 API 的调用；无 Origin（地址栏导航/本机脚本）放行。
+    正常浏览器、验收脚本与 SSE 的 Host 均为 127.0.0.1/localhost，不受影响。
+    """
+    host = _hostname_only(request.headers.get("host", ""))
+    if host not in _LOOPBACK_HOSTS:
+        return JSONResponse(status_code=403, content={"detail": {
+            "code": "forbidden_host", "message": "服务仅限本机访问（Host 校验失败）"}})
+    origin = request.headers.get("origin")
+    if origin and _hostname_only(origin) not in _LOOPBACK_HOSTS:
+        return JSONResponse(status_code=403, content={"detail": {
+            "code": "forbidden_origin", "message": "服务仅限本机访问（Origin 校验失败）"}})
+    return await call_next(request)
 
 
 @app.get("/api/health")
