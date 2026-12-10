@@ -40,6 +40,9 @@ scripts/            检查与验收脚本
   verify_import.py  导入通道验收（G1：三模式/校验/契约/模板，13 项，自动清理恢复基线）
   verify_packaged.py 打包净目录验收（导入 replace/去重 + B+C 修改删除 + 前端资源，12 项）
   verify_security.py 安全加固验收（回环守卫 Host/Origin + 启动自检/资源准入，23 项）
+  collect_forensics.ps1 客户机只读一键取证（事件/磁盘/杀软/补丁/启动项/运行痕迹→zip；支持工具，不入发行包）
+  collect_forensics.bat 取证脚本双击包装（建议右键以管理员身份运行）
+  取证判定矩阵.md    取证结果→六条归因线判定矩阵 + 事件ID/蓝屏码速查 + 时间线交叉验证（支持文档）
   smoke_frontend.js 前端无头冒烟（九看板渲染 + 筛选联动 + 实时面板/跑马灯）
   extract_i18n_keys.js 提取代码中使用的 i18n 键（字典维护辅助）
 data/               运行数据（SQLite 库、导入报告；git 忽略，可重新生成）
