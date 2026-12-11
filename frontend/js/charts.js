@@ -114,12 +114,13 @@ const Charts = (() => {
       tooltip: Object.assign(base(t).tooltip, {
         formatter: p => {
           const r = rows[p.dataIndex];
-          return tipBox(te(r[o.catKey]), [[o.name || tr("tip.value"), isPct ? pct(r[o.valKey]) : fmtNum(r[o.valKey], o.digits ?? 0)],
+          return tipBox(Flags.tip(te(r[o.catKey])), [[o.name || tr("tip.value"), isPct ? pct(r[o.valKey]) : fmtNum(r[o.valKey], o.digits ?? 0)],
             [tr("tip.n"), fmtNum(r.n ?? r.total ?? 0)]]);
         },
       }),
       xAxis: axis(t, { type: "value", inverse: R, axisLabel: { color: t.sub, fontSize: 11, formatter: isPct ? "{value}%" : "{value}" } }),
-      yAxis: axis(t, { type: "category", position: R ? "right" : "left", data: rows.map(r => te(r[o.catKey])), splitLine: { show: false } }),
+      yAxis: axis(t, { type: "category", position: R ? "right" : "left", data: rows.map(r => te(r[o.catKey])), splitLine: { show: false },
+        axisLabel: { color: t.sub, fontSize: 11, formatter: Flags.fmt, rich: Flags.rich } }),
       series: [{ type: "bar", data: vals, barMaxWidth: 18,
         itemStyle: { color: p => {
           const v = rows[p.dataIndex][o.valKey];
@@ -136,7 +137,8 @@ const Charts = (() => {
     const t = theme();
     const R = rtl() && horizontal;
     const catAxis = axis(t, { type: "category", data: cats, splitLine: { show: false },
-      position: R ? "right" : undefined });
+      position: R ? "right" : undefined,
+      axisLabel: { color: t.sub, fontSize: 11, formatter: Flags.fmt, rich: Flags.rich } });
     const valAxis = axis(t, { type: "value", inverse: R || undefined });
     return mk(el, Object.assign(base(t), {
       legend: { top: 0, textStyle: { color: t.sub, fontSize: 11 } },
@@ -212,9 +214,10 @@ const Charts = (() => {
     const t = theme(), R = rtl();
     return mk(el, Object.assign(base(t), {
       tooltip: Object.assign(base(t).tooltip, {
-        formatter: p => tipBox(p.name, [[o.valLabel || tr("tip.value"), fmtNum(p.value, o.digits ?? 0)], [tr("tip.share"), p.percent + "%"]]),
+        formatter: p => tipBox(Flags.tip(p.name), [[o.valLabel || tr("tip.value"), fmtNum(p.value, o.digits ?? 0)], [tr("tip.share"), p.percent + "%"]]),
       }),
-      legend: Object.assign({ orient: "vertical", top: "middle", textStyle: { color: t.sub, fontSize: 11 } },
+      legend: Object.assign({ orient: "vertical", top: "middle",
+        textStyle: { color: t.sub, fontSize: 11, rich: Flags.rich }, formatter: Flags.fmt },
         R ? { left: 6 } : { right: 6 }),
       series: [{ type: "pie", radius: ["46%", "70%"], center: [R ? "62%" : "38%", "52%"],
         avoidLabelOverlap: true, padAngle: 2,
@@ -349,7 +352,7 @@ const Charts = (() => {
       tooltip: Object.assign(base(t).tooltip, {
         formatter: p => {
           const r = rows[p.dataIndex];
-          return tipBox(r.lang, [["ROI", pct(r.roi)], [tr("tip.avg_cost"), fmtMoney(r.avg_cost)],
+          return tipBox(Flags.tip(r.lang), [["ROI", pct(r.roi)], [tr("tip.avg_cost"), fmtMoney(r.avg_cost)],
             [tr("tip.rev30"), fmtMoney(r.rev)], [tr("tip.n"), fmtNum(r.n)]]);
         },
       }),
@@ -360,7 +363,8 @@ const Charts = (() => {
         axis(t, { type: "value", position: "top", inverse: R, splitLine: { show: false },
           axisLabel: { color: t.na, fontSize: 10, formatter: v => fmtMoney(v) } }),
       ],
-      yAxis: axis(t, { type: "category", data: rows.map(r => r.lang), position: R ? "right" : "left", splitLine: { show: false } }),
+      yAxis: axis(t, { type: "category", data: rows.map(r => r.lang), position: R ? "right" : "left", splitLine: { show: false },
+        axisLabel: { color: t.sub, fontSize: 11, formatter: Flags.fmt, rich: Flags.rich } }),
       series: [
         { name: "ROI", type: "bar", xAxisIndex: 0, barMaxWidth: 12,
           data: rows.map(r => r.roi == null ? null : +(r.roi * 100).toFixed(1)),

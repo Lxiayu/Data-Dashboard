@@ -563,6 +563,8 @@
   "enum.resolved": "Resolvida",
   "toast.alert_fail": "Falha ao carregar alerta: {msg}",
   "sync.realtime_msg": "Escrita em tempo real: {n} linhas ({m} rejeitadas)",
+  "sync.edit_msg": "Registro editado {id} ({fields})",
+  "sync.delete_msg": "Registro excluído {id} ({version})",
   "import.button": "Importar Excel",
   "import.btn_title": "Importação em massa de uma pasta Excel (POST /api/import/excel)",
   "import.title": "Importar Excel",

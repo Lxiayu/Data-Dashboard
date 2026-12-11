@@ -563,6 +563,8 @@
   "enum.resolved": "Résolue",
   "toast.alert_fail": "Échec du chargement de l'alerte : {msg}",
   "sync.realtime_msg": "Écriture temps réel : {n} lignes ({m} rejetées)",
+  "sync.edit_msg": "Modification de l'enregistrement {id} ({fields})",
+  "sync.delete_msg": "Suppression de l'enregistrement {id} ({version})",
   "import.button": "Importer Excel",
   "import.btn_title": "Import en masse d'un classeur Excel (POST /api/import/excel)",
   "import.title": "Importer Excel",

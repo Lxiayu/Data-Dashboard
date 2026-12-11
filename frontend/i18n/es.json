@@ -563,6 +563,8 @@
   "enum.resolved": "Resuelta",
   "toast.alert_fail": "Error al cargar la alerta: {msg}",
   "sync.realtime_msg": "Escritura en vivo: {n} filas ({m} rechazadas)",
+  "sync.edit_msg": "Registro modificado {id} ({fields})",
+  "sync.delete_msg": "Registro eliminado {id} ({version})",
   "import.button": "Importar Excel",
   "import.btn_title": "Importación masiva de un libro Excel (POST /api/import/excel)",
   "import.title": "Importar Excel",

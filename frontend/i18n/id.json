@@ -563,6 +563,8 @@
   "enum.resolved": "Teratasi",
   "toast.alert_fail": "Gagal memuat peringatan: {msg}",
   "sync.realtime_msg": "Tulis realtime: {n} baris ({m} ditolak)",
+  "sync.edit_msg": "Ubah rekaman {id} ({fields})",
+  "sync.delete_msg": "Hapus rekaman {id} ({version})",
   "import.button": "Impor Excel",
   "import.btn_title": "Impor massal buku kerja Excel (POST /api/import/excel)",
   "import.title": "Impor Excel",

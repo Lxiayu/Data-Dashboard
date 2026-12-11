@@ -563,6 +563,8 @@
   "enum.resolved": "Resolved",
   "toast.alert_fail": "Failed to load alert: {msg}",
   "sync.realtime_msg": "Realtime write: {n} rows ({m} rejected)",
+  "sync.edit_msg": "Edited record {id} ({fields})",
+  "sync.delete_msg": "Deleted record {id} ({version})",
   "import.button": "Import Excel",
   "import.btn_title": "Bulk-import an Excel workbook (POST /api/import/excel)",
   "import.title": "Import Excel",

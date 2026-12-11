@@ -37,7 +37,7 @@ for (const lc of LOCALES) {
 }
 /* 代码中使用的静态键全部存在 */
 const usedKeys = new Set();
-for (const f of ["i18n.js", "core.js", "charts.js", "boards.js", "live.js"]) {
+for (const f of ["i18n.js", "flags.js", "core.js", "charts.js", "boards.js", "live.js"]) {
   const s = fs.readFileSync(path.join(ROOT, "frontend/js", f), "utf8");
   for (const m of s.matchAll(/\b(?:tr|this\.t)\(\s*"([a-zA-Z0-9_.]+)"/g)) usedKeys.add(m[1]);
 }
@@ -120,7 +120,7 @@ const sandbox = {
 };
 sandbox.window.matchMedia = sandbox.matchMedia;
 vm.createContext(sandbox);
-for (const f of ["i18n.js", "core.js", "charts.js", "boards.js", "live.js"]) {
+for (const f of ["i18n.js", "flags.js", "core.js", "charts.js", "boards.js", "live.js"]) {
   vm.runInContext(fs.readFileSync(path.join(ROOT, "frontend/js", f), "utf8"), sandbox, { filename: f });
 }
 sandbox.__readJson = async p => JSON.parse(fs.readFileSync(path.join(ROOT, "frontend", p), "utf8"));

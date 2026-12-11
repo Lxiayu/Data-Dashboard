@@ -3,7 +3,7 @@
 const fs = require("fs");
 const path = require("path");
 const ROOT = path.resolve(__dirname, "..");
-const files = ["core", "charts", "boards", "live", "i18n"].map(f => path.join(ROOT, "frontend/js", f + ".js"));
+const files = ["core", "charts", "boards", "live", "i18n", "flags"].map(f => path.join(ROOT, "frontend/js", f + ".js"));
 const keys = new Set();
 for (const f of files) {
   const s = fs.readFileSync(f, "utf8");

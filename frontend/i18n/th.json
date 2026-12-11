@@ -563,6 +563,8 @@
   "enum.resolved": "คลายแล้ว",
   "toast.alert_fail": "โหลดการแจ้งเตือนล้มเหลว: {msg}",
   "sync.realtime_msg": "เขียนเรียลไทม์ {n} แถว (ปฏิเสธ {m})",
+  "sync.edit_msg": "แก้ไขระเบียน {id} ({fields})",
+  "sync.delete_msg": "ลบระเบียน {id} ({version})",
   "import.button": "นำเข้า Excel",
   "import.btn_title": "นำเข้าเวิร์กบุ๊ก Excel เป็นชุด (POST /api/import/excel)",
   "import.title": "นำเข้า Excel",

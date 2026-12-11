@@ -563,6 +563,8 @@
   "enum.resolved": "已解除",
   "toast.alert_fail": "预警加载失败：{msg}",
   "sync.realtime_msg": "实时写入 {n} 条（拒绝 {m} 条）",
+  "sync.edit_msg": "修改记录 {id}（{fields}）",
+  "sync.delete_msg": "删除记录 {id}（{version}）",
   "import.button": "导入 Excel",
   "import.btn_title": "批量导入 Excel 工作簿（POST /api/import/excel）",
   "import.title": "导入 Excel",

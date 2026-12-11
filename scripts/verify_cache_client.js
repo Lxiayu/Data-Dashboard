@@ -92,7 +92,7 @@ const sandbox = {
 };
 sandbox.window.matchMedia = sandbox.matchMedia;
 vm.createContext(sandbox);
-for (const f of ["i18n.js", "core.js", "charts.js", "boards.js", "live.js"]) {
+for (const f of ["i18n.js", "flags.js", "core.js", "charts.js", "boards.js", "live.js"]) {
   vm.runInContext(fs.readFileSync(path.join(ROOT, "frontend/js", f), "utf8"), sandbox, { filename: f });
 }
 const run = code => vm.runInContext(code, sandbox);

@@ -44,17 +44,21 @@ scripts/            检查与验收脚本
   collect_forensics.bat 取证脚本双击包装（建议右键以管理员身份运行）
   取证判定矩阵.md    取证结果→六条归因线判定矩阵 + 事件ID/蓝屏码速查 + 时间线交叉验证（支持文档）
   smoke_frontend.js 前端无头冒烟（九看板渲染 + 筛选联动 + 实时面板/跑马灯）
+   verify_flags.js   语种国旗显示层验收（ECharts SSR：8 旗入轴标签/图例、类目不污染，6 项）
+
   extract_i18n_keys.js 提取代码中使用的 i18n 键（字典维护辅助）
 data/               运行数据（SQLite 库、导入报告；git 忽略，可重新生成）
 frontend/           原生 HTML/CSS/JS 单页应用（无构建步骤）
   index.html        SPA 壳（顶栏/左导航/筛选栏/图表网格/抽屉）
   css/app.css       设计令牌 + 九看板独立主题 + 轻玻璃拟态
   js/i18n.js        九语言引擎（tr/te/剧目别名、?lang= 覆盖、localStorage、RTL）（M4）
+   js/flags.js       语种国旗（内嵌 SVG data URI + ECharts rich；纯显示层，不污染类目/筛选契约）
+
   js/core.js        状态/路由/筛选/chip/KPI countUp/记录抽屉/预警简报抽屉（M5）
   js/charts.js      ECharts 封装（主题色实时读 CSS 变量，点击联动筛选，RTL 镜像）
   js/boards.js      九看板渲染器（§6.1–6.9）
   js/live.js        SSE 客户端 / 滚动面板 / 跑马灯 / 录入表单 / 模拟流开关（M3）
-  i18n/*.json       9 语言字典（zh-CN/en/fr/es/pt/ar/th/vi/id，各 564 键）
+  i18n/*.json       9 语言字典（zh-CN/en/fr/es/pt/ar/th/vi/id，各 608 键）
   vendor/echarts.min.js  Apache ECharts 5.5.1（本地 vendored，离线可用）
 ```
 
@@ -117,7 +121,7 @@ KPI 强调色、图表系列渐变同步变化（轻玻璃拟态基底不变）�
 - **9 种界面语言**：简体中文 / English / Français / Español / Português / العربية（RTL）/
   ไทย / Tiếng Việt / Bahasa Indonesia。顶栏 🌐 下拉以原生语言名显示；
   选择持久化到 localStorage，`?lang=ar` 参数可覆盖；切换即时生效不刷新页面。
-- **字典**：`frontend/i18n/{code}.json` 各 564 键（nav/kpi/field/chart/series/enum/
+- **字典**：`frontend/i18n/{code}.json` 各 608 键（nav/kpi/field/chart/series/enum/
   drama/form/live/soft/toast/rule/metric/brief/action…）；缺失键回退 en 字典并控制台告警。
   翻译函数命名 `tr()`（避免与图表主题局部变量 `t` 遮蔽），数据枚举经 `te()` 翻译。
 - **数据值翻译**：API 返回的中文枚举（验收/审核/上线状态、驳回原因、题材、市场、

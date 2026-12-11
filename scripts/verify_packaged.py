@@ -52,7 +52,7 @@ with urllib.request.urlopen(BASE + "/", timeout=30) as r:
 check("首页含导入按钮", 'id="btn-import"' in html)
 with urllib.request.urlopen(BASE + "/i18n/en.json", timeout=30) as r:
     en = json.loads(r.read())
-check("en 字典含 import/edit 键", "import.button" in en and "edit.button" in en and len(en) == 606, str(len(en)))
+check("en 字典含 import/edit 键", "import.button" in en and "edit.button" in en and len(en) == 608, str(len(en)))
 with urllib.request.urlopen(BASE + "/js/live.js", timeout=30) as r:
     js = r.read().decode("utf-8")
 check("live.js 含 openImport/openEdit", "openImport()" in js and "openEdit" in js)

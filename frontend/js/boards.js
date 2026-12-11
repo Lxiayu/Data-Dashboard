@@ -101,12 +101,12 @@ const Boards = (() => {
     Charts.mk(el("c-heat"), {
       textStyle: { color: t.sub }, grid: { left: 8, right: 20, top: 10, bottom: 46, containLabel: true },
       tooltip: { backgroundColor: "#fff", borderColor: t.line, textStyle: { color: t.ink, fontSize: 12 },
-        formatter: p => `${langs[p.value[1]]} · ${te(resList[p.value[0]])}<br>${tr("tip.versions")}: ${fmtNum(p.value[2])}` },
+        formatter: p => `${Flags.tip(langs[p.value[1]])} · ${te(resList[p.value[0]])}<br>${tr("tip.versions")}: ${fmtNum(p.value[2])}` },
       xAxis: { type: "category", data: resList.map(te), axisLine: { lineStyle: { color: t.line } }, axisTick: { show: false },
         axisLabel: { color: t.sub, fontSize: 11 }, splitLine: { show: false } },
       yAxis: { type: "category", data: langs, position: I18n.rtl ? "right" : "left",
         axisLine: { lineStyle: { color: t.line } }, axisTick: { show: false },
-        axisLabel: { color: t.sub, fontSize: 11 }, splitLine: { show: false } },
+        axisLabel: { color: t.sub, fontSize: 11, formatter: Flags.fmt, rich: Flags.rich }, splitLine: { show: false } },
       visualMap: { min: 0, max: maxN, calculable: true, orient: "horizontal", left: "center", bottom: 0,
         itemHeight: 80, textStyle: { color: t.sub, fontSize: 10 },
         inRange: { color: ["#FFFFFF", t.brand2, t.brand] } },
@@ -309,6 +309,12 @@ const Boards = (() => {
       /* M5：实时写入日志摘要（原始中文消息仅存 sync_log，界面走模板键） */
       const rt = /^实时写入 (\d+) 条（拒绝 (\d+) 条）$/.exec(s);
       if (rt) return `<span>${tr("sync.realtime_msg", { n: fmtNum(+rt[1]), m: fmtNum(+rt[2]) })}</span>`;
+      /* M3：编辑/删除同步摘要（变更字段名走 field.* 字典，ID/版本号保持原值） */
+      const ed = /^修改记录 (\S+)（(.*)）$/.exec(s);
+      if (ed) return `<span>${tr("sync.edit_msg", { id: esc(ed[1]),
+        fields: esc(ed[2].split(", ").map(f => I18n.has("field." + f) ? tr("field." + f) : f).join(", ")) })}</span>`;
+      const del = /^删除记录 (\S+)（(.*)）$/.exec(s);
+      if (del) return `<span>${tr("sync.delete_msg", { id: esc(del[1]), version: esc(del[2]) })}</span>`;
       return esc(te(v));
     };
     const syncCols = [

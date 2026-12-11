@@ -563,6 +563,8 @@
   "enum.resolved": "مُزال",
   "toast.alert_fail": "فشل تحميل التنبيه: {msg}",
   "sync.realtime_msg": "كتابة فورية: {n} صفاً (رُفض {m})",
+  "sync.edit_msg": "تعديل السجل {id} ({fields})",
+  "sync.delete_msg": "حذف السجل {id} ({version})",
   "import.button": "استيراد Excel",
   "import.btn_title": "استيراد دفعة من مصنف Excel (POST /api/import/excel)",
   "import.title": "استيراد Excel",

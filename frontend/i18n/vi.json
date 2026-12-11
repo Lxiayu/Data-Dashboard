@@ -563,6 +563,8 @@
   "enum.resolved": "Đã gỡ",
   "toast.alert_fail": "Tải cảnh báo thất bại: {msg}",
   "sync.realtime_msg": "Ghi thời gian thực: {n} dòng (từ chối {m})",
+  "sync.edit_msg": "Sửa bản ghi {id} ({fields})",
+  "sync.delete_msg": "Xóa bản ghi {id} ({version})",
   "import.button": "Nhập Excel",
   "import.btn_title": "Nhập hàng loạt sổ làm việc Excel (POST /api/import/excel)",
   "import.title": "Nhập Excel",
