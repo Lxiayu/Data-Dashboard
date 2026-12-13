@@ -288,7 +288,7 @@ const Boards = (() => {
     Charts.heatmap(el("c-heat"), c.heatmap);
     const pts = c.supplier_scatter.filter(x => x.ontime_rate != null && x.quality_rate != null)
       .map(x => ({ name: x.id, x: x.ontime_rate, y: x.quality_rate, size: x.n, n: x.n }));
-    Charts.scatter(el("c-quad"), pts, { xName: tr("axis.ontime"), yName: tr("axis.quality"),
+    Charts.scatter(el("c-quad"), pts, { xName: tr("axis.ontime"), yName: tr("axis.quality"), xPct: true,
       qx: 0.95, qxLabel: "95%", qy: 0.9, qyLabel: "90%", onClick: p => toggleFilter("supplier", p.name) });
     const langs = c.cost_split.map(r => r.lang);
     Charts.stacked(el("c-cost"), langs, [

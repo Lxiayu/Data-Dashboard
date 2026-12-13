@@ -235,6 +235,23 @@ vm.runInContext("I18n.fetchJson = __readJson;", sandbox);
   await vm.runInContext(`I18n.setLocale("zh-CN", true)`, sandbox);
   ok("zh html[dir=ltr] restored", documentStub.documentElement.dir === "ltr");
 
+  /* 散点自动缩放（§6.2②/§6.8②）：轴 zoom 至数据范围且均值线在视野内，率值轴 ≤1 */
+  const inRange = (opt, ax) => opt.series[0].data.every(d => {
+    const v = d.value[ax === "x" ? 0 : 1], a = opt[ax + "Axis"];
+    return v >= a.min - 1e-9 && v <= a.max + 1e-9;
+  });
+  const marksIn = opt => opt.series[0].markLine.data.every(m =>
+    m.xAxis != null ? (m.xAxis >= opt.xAxis.min && m.xAxis <= opt.xAxis.max)
+                    : (m.yAxis >= opt.yAxis.min && m.yAxis <= opt.yAxis.max));
+  sandbox.__data = data.trans;
+  vm.runInContext(`state.board = "trans"; Charts.disposeAll(); Boards.render("trans", __data);`, sandbox);
+  const sc = captured["c-scatter"];
+  ok("scatter auto-zoom trans (non-zero origin, marks inside)", !!sc && sc.xAxis.min > 0 && sc.yAxis.min > 0 && sc.yAxis.max <= 1 && inRange(sc, "x") && inRange(sc, "y") && marksIn(sc));
+  sandbox.__data = data.res;
+  vm.runInContext(`state.board = "res"; Charts.disposeAll(); Boards.render("res", __data);`, sandbox);
+  const sq = captured["c-quad"];
+  ok("scatter auto-zoom res (pct axes zoomed, marks inside)", !!sq && sq.xAxis.min > 0.5 && sq.yAxis.min > 0.5 && sq.xAxis.max <= 1 && sq.yAxis.max <= 1 && inRange(sq, "x") && inRange(sq, "y") && marksIn(sq));
+
   /* Intl 本地化格式（§9.3） */
   const nf = lc => new Intl.NumberFormat(lc, { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(12345.6);
   ok("Intl number en≠fr", nf("en") !== nf("fr"), `${nf("en")} vs ${nf("fr")}`);

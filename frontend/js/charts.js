@@ -152,25 +152,49 @@ const Charts = (() => {
         barMaxWidth: 26, itemStyle: { color: s.color }, emphasis: { focus: "series" } })),
     }), onClick);
   }
-  /* 散点（象限分析） */
+  /* 散点（象限分析）：轴自动缩放至数据范围（含均值十字线，非强制零起点），
+     率值轴 clamp [0,1]；气泡面积∝size、白描边分离重叠、悬停显示名称 */
   function scatter(el, points, o) {
     const t = theme();
     const maxSize = Math.max(1, ...points.map(p => p.size || 1));
     const marks = [];
     if (o.qx != null) marks.push({ xAxis: o.qx, lineStyle: { color: t.na, type: "dashed" }, label: { formatter: o.qxLabel || "", fontSize: 10, color: t.na } });
     if (o.qy != null) marks.push({ yAxis: o.qy, lineStyle: { color: t.na, type: "dashed" }, label: { formatter: o.qyLabel || "", fontSize: 10, color: t.na } });
+    /* 自动缩放：extent 纳入均值线 → 两侧 15% padding → 向外取整 nice 步长(1/2/5×10^k)；
+       span=0 退化时按 ±10%（率值轴 ±0.1）兜底；空数据保持默认轴 */
+    function bounds(vals, mark, isPct) {
+      if (!vals.length) return {};
+      const all = mark != null ? vals.concat([mark]) : vals;
+      let lo = Math.min(...all), hi = Math.max(...all);
+      let span = hi - lo;
+      if (span <= 0) span = Math.max(Math.abs(hi) * 0.1, isPct ? 0.1 : 1);
+      lo -= span * 0.15; hi += span * 0.15;
+      const raw = (hi - lo) / 4, mag = Math.pow(10, Math.floor(Math.log10(raw)));
+      const step = mag * (raw / mag <= 1 ? 1 : raw / mag <= 2 ? 2 : raw / mag <= 5 ? 5 : 10);
+      lo = Math.floor(lo / step) * step; hi = Math.ceil(hi / step) * step;
+      lo = Math.max(0, lo);
+      if (isPct) hi = Math.min(1, hi);
+      if (hi - lo <= 0) lo = Math.max(0, hi - (isPct ? 0.1 : step));
+      return { min: +lo.toFixed(6), max: +hi.toFixed(6), span: hi - lo, step };
+    }
+    const xb = bounds(points.map(p => p.x), o.qx, !!o.xPct);
+    const yb = bounds(points.map(p => p.y), o.qy, true);
+    const dec = s => (s != null && s < 0.1 ? 1 : 0);   // zoom 后 span<10% 显示 1 位小数，避免刻度标签重复
+    const yFmt = v => (v * 100).toFixed(dec(yb.span)) + "%";
+    const xExtra = o.xPct ? { axisLabel: { color: t.sub, fontSize: 11, formatter: v => (v * 100).toFixed(dec(xb.span)) + "%" } } : {};
     return mk(el, Object.assign(base(t), {
       tooltip: Object.assign(base(t).tooltip, {
-        formatter: p => tipBox(p.data.name, [[o.xName, fmtNum(p.data.value[0], 2)],
+        formatter: p => tipBox(p.data.name, [[o.xName, o.xPct ? pct(p.data.value[0]) : fmtNum(p.data.value[0], 2)],
           [o.yName, pct(p.data.value[1])], [tr("tip.n"), fmtNum(p.data.n)]]),
       }),
-      xAxis: axis(t, { type: "value", name: o.xName, nameTextStyle: { color: t.na, fontSize: 10 } }),
-      yAxis: axis(t, { type: "value", name: o.yName, nameTextStyle: { color: t.na, fontSize: 10 },
-        axisLabel: { color: t.sub, fontSize: 11, formatter: v => (v * 100).toFixed(0) + "%" } }),
+      xAxis: axis(t, Object.assign({ type: "value", name: o.xName, nameTextStyle: { color: t.na, fontSize: 10 }, min: xb.min, max: xb.max, interval: xb.step }, xExtra)),
+      yAxis: axis(t, { type: "value", name: o.yName, nameTextStyle: { color: t.na, fontSize: 10 }, min: yb.min, max: yb.max, interval: yb.step,
+        axisLabel: { color: t.sub, fontSize: 11, formatter: yFmt } }),
       series: [{ type: "scatter",
         data: points.map(p => ({ name: p.name, value: [p.x, p.y], n: p.n, size: p.size,
-          itemStyle: { color: p.color || t.brand, opacity: .75 } })),
-        symbolSize: (val, p) => 8 + 26 * Math.sqrt((p.data.size || 1) / maxSize),
+          itemStyle: { color: p.color || t.brand, opacity: .8, borderColor: "#fff", borderWidth: 1 } })),
+        symbolSize: (val, p) => 6 + 16 * Math.sqrt((p.data.size || 1) / maxSize),
+        emphasis: { focus: "self", label: { show: true, position: "top", color: t.sub, fontSize: 10, formatter: p => p.data.name }, itemStyle: { opacity: 1 } },
         markLine: marks.length ? { symbol: "none", data: marks } : undefined }],
     }), o.onClick);
   }
