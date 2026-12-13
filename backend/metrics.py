@@ -19,6 +19,11 @@ PASS2 = ("一次通过", "返修后通过")
 DEFAULT_D1, DEFAULT_D2 = "2026-11-01", "2026-11-30"
 DIM_COLS = {"lang": "lang_code", "market": "market", "drama": "drama_id", "supplier": "supplier_id"}
 
+# 剧目名题材元素词典（关键词云演示口径：子串匹配，无分词依赖；
+# 新剧目名含词典词即自动命中；权重=窗口内上线版本30日归因收入）
+TITLE_WORDS = ("总裁", "替身", "重生", "逆袭", "谎言", "失忆", "首富", "离婚", "前夫", "复合",
+               "豪门", "养女", "闪婚", "归来", "少年", "夜色", "情深", "赘婿")
+
 
 @dataclass
 class Filters:
@@ -365,9 +370,22 @@ def board_launch(c: sqlite3.Connection, f: Filters) -> dict:
         planned_launch_date, actual_launch_date, launch_status,
         CAST(julianday(actual_launch_date)-julianday(planned_launch_date) AS INTEGER) delay_days
         FROM v_version v WHERE {aw} ORDER BY actual_launch_date DESC, version_id LIMIT 100""", aa))
+    # 上线题材结构（版本级去重、实际上线日在窗口内；dramas 供点击→题材剧目筛选）
+    gagg: dict[str, dict] = {}
+    for gr in c.execute(f"""SELECT genre, drama_id, COUNT(*) n FROM v_version v
+        WHERE {aw} AND genre IS NOT NULL AND genre != '' GROUP BY 1, 2""", aa):
+        ga = gagg.setdefault(gr["genre"], {"genre": gr["genre"], "launched": 0, "dramas": []})
+        ga["launched"] += gr["n"]
+        ga["dramas"].append(gr["drama_id"])
+    genre_launch = sorted(gagg.values(), key=lambda x: (-x["launched"], x["genre"]))
+    gtot = sum(x["launched"] for x in genre_launch)
+    for x in genre_launch:
+        x["share"] = ratio(x["launched"], gtot)
+        x["dramas"].sort()
     placeholders = [kpi("day1_playable", "首日可播放率", None, "%", na="数据源未接入"),
                     kpi("rollback", "发布回滚率", None, "%", na="数据源未接入")]
-    return {"kpis": kpis + placeholders, "charts": {"daily": daily, "delay_hist": delay_hist},
+    return {"kpis": kpis + placeholders,
+            "charts": {"daily": daily, "delay_hist": delay_hist, "genre_launch": genre_launch},
             "table": table}
 # ---------------------------------------------------------------- 7 效果分析
 def board_effect(c: sqlite3.Connection, f: Filters) -> dict:
@@ -412,6 +430,23 @@ def board_effect(c: sqlite3.Connection, f: Filters) -> dict:
     wsum = sum(weights.values())
     topics = [{"topic": k, "comments": round(total_comments * w / wsum), "share": w / wsum}
               for k, w in sorted(weights.items(), key=lambda kv: -kv[1])]
+    # 剧目名关键词云（演示口径：固定词典子串分词，权重=窗口内上线版本30日归因收入；
+    # 非真实评论文本——真实评论词云待二期评论原文接入，§11.5）
+    drama_rev = rows_dicts(c.execute(f"""SELECT v.drama_id, MAX(v.drama_name) drama_name,
+        SUM(r.revenue_30d) rev, COUNT(*) n
+        FROM v_version v JOIN v_version_revenue r USING(version_id) WHERE {aw}
+        GROUP BY 1""", aa))
+    wagg: dict[str, dict] = {}
+    for dr in drama_rev:
+        for w in TITLE_WORDS:
+            if w in (dr["drama_name"] or ""):
+                wa = wagg.setdefault(w, {"word": w, "rev": 0.0, "n": 0, "dramas": []})
+                wa["rev"] += dr["rev"] or 0
+                wa["n"] += dr["n"]
+                wa["dramas"].append({"id": dr["drama_id"], "name": dr["drama_name"]})
+    title_words = sorted(wagg.values(), key=lambda x: -x["rev"])
+    for x in title_words:
+        x["dramas"].sort(key=lambda d: d["id"])
     immature = rows_dicts(c.execute(f"""SELECT version_id, lang_code, actual_launch_date,
         revenue_30d, CAST(julianday(date(actual_launch_date,'+30 day'))-julianday(date('now')) AS INT) days_left
         FROM v_version v JOIN v_version_revenue r USING(version_id)
@@ -419,7 +454,9 @@ def board_effect(c: sqlite3.Connection, f: Filters) -> dict:
         ORDER BY actual_launch_date DESC, version_id LIMIT 50""", aa))
     return {"kpis": kpis, "charts": {"lang_roi_cost": lang, "revenue_share": lang,
             "sentiment": sentiment, "topics": topics,
-            "topics_note": "模拟聚类：由驳回原因/返工/完播/付费信号词典映射生成，非真实NLP聚类"},
+            "topics_note": "模拟聚类：由驳回原因/返工/完播/付费信号词典映射生成，非真实NLP聚类",
+            "title_words": title_words,
+            "title_words_note": "演示口径：剧目名固定词典分词，权重=窗口内上线版本30日归因收入，非真实评论文本"},
             "immature": immature}
 # ---------------------------------------------------------------- 8 资源管理
 def board_res(c: sqlite3.Connection, f: Filters) -> dict:

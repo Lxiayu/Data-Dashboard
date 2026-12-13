@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import json
+import os
 import sqlite3
 import sys
 import threading
@@ -22,7 +23,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from backend import alerts, db, metrics  # noqa: E402
 
-BASE = "http://127.0.0.1:8000"
+BASE = os.environ.get("DASH_BASE", "http://127.0.0.1:8000")
 DB = Path(__file__).resolve().parent.parent / "data" / "localization.db"
 RESULTS: list[tuple[str, bool, str]] = []
 

@@ -8,7 +8,7 @@ const fs = require("fs");
 const path = require("path");
 const vm = require("vm");
 
-const BASE = "http://127.0.0.1:8000";
+const BASE = process.env.DASH_BASE || "http://127.0.0.1:8000";
 const ROOT = path.resolve(__dirname, "..");
 const RESULTS = [];
 const check = (name, ok, detail = "") => {

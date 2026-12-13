@@ -114,8 +114,11 @@ const Charts = (() => {
       tooltip: Object.assign(base(t).tooltip, {
         formatter: p => {
           const r = rows[p.dataIndex];
-          return tipBox(Flags.tip(te(r[o.catKey])), [[o.name || tr("tip.value"), isPct ? pct(r[o.valKey]) : fmtNum(r[o.valKey], o.digits ?? 0)],
-            [tr("tip.n"), fmtNum(r.n ?? r.total ?? 0)]]);
+          const lines = [[o.name || tr("tip.value"), isPct ? pct(r[o.valKey]) : fmtNum(r[o.valKey], o.digits ?? 0)]];
+          /* tipExtra：自定义证据行（提供时替代通用样本量行） */
+          if (o.tipExtra) lines.push(...o.tipExtra(r));
+          else lines.push([tr("tip.n"), fmtNum(r.n ?? r.total ?? 0)]);
+          return tipBox(Flags.tip(te(r[o.catKey])), lines);
         },
       }),
       xAxis: axis(t, { type: "value", inverse: R, axisLabel: { color: t.sub, fontSize: 11, formatter: isPct ? "{value}%" : "{value}" } }),
@@ -381,6 +384,31 @@ const Charts = (() => {
       ],
     }), onClick);
   }
+  /* 关键词云（CSS 标签云：字号∝sqrt(权重)，零插件依赖；词经 te() 翻译，
+     主题色 brand2→brand 插值，点击回调联动筛选，flex 逻辑布局 RTL 自动镜像；
+     DOM 文本可被 i18n 验收扫描，优于 canvas 词云） */
+  function cloud(el, rows, o) {
+    if (!el) return;
+    if (!rows.length) { el.innerHTML = `<div class="empty-hint">${tr("common.empty")}</div>`; return; }
+    const t = theme();
+    const vals = rows.map(r => r[o.valKey] ?? 0);
+    const max = Math.max(...vals), min = Math.min(...vals);
+    const span = Math.max(1e-9, max - min);
+    const pa = /^#(..)(..)(..)$/.exec(t.brand2), pb = /^#(..)(..)(..)$/.exec(t.brand);
+    const mix = k => {
+      if (!pa || !pb) return t.brand;
+      const ch = i => Math.round(parseInt(pa[i], 16) + (parseInt(pb[i], 16) - parseInt(pa[i], 16)) * k);
+      return `rgb(${ch(1)},${ch(2)},${ch(3)})`;
+    };
+    el.innerHTML = `<div class="word-cloud">` + rows.map((r, i) => {
+      const k = Math.sqrt(((r[o.valKey] ?? 0) - min) / span);
+      const label = te(r[o.catKey]);
+      const tip = o.tip ? o.tip(r) : label;
+      return `<b class="wc-word" data-i="${i}" style="font-size:${(12 + 18 * k).toFixed(1)}px;color:${mix(k)}" title="${esc(tip)}">${esc(label)}</b>`;
+    }).join("") + `</div>`;
+    if (o.onClick) el.querySelectorAll(".wc-word").forEach(b =>
+      b.addEventListener("click", () => o.onClick(rows[+b.dataset.i])));
+  }
   return { theme, mk, disposeAll, grad, pct,
-    funnel, combo, hbar, stacked, scatter, hist, pareto, donut, heatmap, gauge, gantt, progressDual, dualHbar };
+    funnel, combo, hbar, stacked, scatter, hist, pareto, donut, heatmap, gauge, gantt, progressDual, dualHbar, cloud };
 })();

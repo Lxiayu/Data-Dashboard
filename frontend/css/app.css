@@ -249,6 +249,17 @@ details.ms[open] > summary { border-color: var(--brand); color: var(--brand); }
 .gauge-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .gauge-row .chart-box { height: 190px; }
 .empty-hint { color: var(--na); font-size: 12px; padding: 30px 0; text-align: center; }
+/* 关键词云（CSS 标签云：字号∝sqrt(收入权重)，主题色插值，RTL 自动镜像） */
+.word-cloud {
+  display: flex; flex-wrap: wrap; gap: 10px 16px;
+  align-items: center; align-content: center; justify-content: center;
+  height: 100%; min-height: 120px; padding: 8px 6px;
+}
+.wc-word {
+  font-weight: 600; line-height: 1.15; cursor: pointer; user-select: none;
+  transition: transform .18s ease, filter .18s ease;
+}
+.wc-word:hover { transform: scale(1.08); filter: brightness(1.12); }
 
 /* ---- 表格 ---- */
 .table-card {

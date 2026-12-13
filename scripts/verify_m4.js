@@ -6,7 +6,7 @@ const fs = require("fs");
 const path = require("path");
 const vm = require("vm");
 
-const BASE = "http://127.0.0.1:8000";
+const BASE = process.env.DASH_BASE || "http://127.0.0.1:8000";
 const ROOT = path.resolve(__dirname, "..");
 const LOCALES = ["zh-CN", "en", "fr", "es", "pt", "ar", "th", "vi", "id"];
 const BOARDS = ["home", "trans", "dub", "version", "review", "launch", "effect", "res", "alerts"];
@@ -148,6 +148,7 @@ vm.runInContext("I18n.fetchJson = __readJson;", sandbox);
     ...meta.markets, ...meta.dramas.map(d => d.genre),
     ...(data.alerts.charts.anomalies || []).map(x => x.anomaly_type),
     ...(data.effect.charts.topics || []).map(x => x.topic),
+    ...(data.effect.charts.title_words || []).map(x => x.word),
     "high", "medium", "low", "open", "accepted", "in_progress", "closed", "rejected", "transferred",
     "import", "manual", "api", "simulator", "数据源未接入", "尚无同步记录",
   ]);
@@ -184,6 +185,8 @@ vm.runInContext("I18n.fetchJson = __readJson;", sandbox);
       scan(`${lc}/${b}/kpis`, getEl("kpis").innerHTML);
       scan(`${lc}/${b}/charts`, getEl("charts").innerHTML);
       scan(`${lc}/${b}/tables`, getEl("tables").innerHTML);
+      /* 关键词云为 DOM 渲染（不在 ECharts option 内），单独扫描词与提示的源语言残留 */
+      if (b === "effect") scan(`${lc}/effect/wordcloud`, getEl("c-wordcloud").innerHTML);
       for (const [id, opt] of Object.entries(captured)) {
         scan(`${lc}/${b}/opt:${id}`, JSON.stringify(opt));
       }

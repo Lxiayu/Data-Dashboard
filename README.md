@@ -58,7 +58,7 @@ frontend/           原生 HTML/CSS/JS 单页应用（无构建步骤）
   js/charts.js      ECharts 封装（主题色实时读 CSS 变量，点击联动筛选，RTL 镜像）
   js/boards.js      九看板渲染器（§6.1–6.9）
   js/live.js        SSE 客户端 / 滚动面板 / 跑马灯 / 录入表单 / 模拟流开关（M3）
-  i18n/*.json       9 语言字典（zh-CN/en/fr/es/pt/ar/th/vi/id，各 608 键）
+  i18n/*.json       9 语言字典（zh-CN/en/fr/es/pt/ar/th/vi/id，各 631 键）
   vendor/echarts.min.js  Apache ECharts 5.5.1（本地 vendored，离线可用）
 ```
 
@@ -121,7 +121,7 @@ KPI 强调色、图表系列渐变同步变化（轻玻璃拟态基底不变）�
 - **9 种界面语言**：简体中文 / English / Français / Español / Português / العربية（RTL）/
   ไทย / Tiếng Việt / Bahasa Indonesia。顶栏 🌐 下拉以原生语言名显示；
   选择持久化到 localStorage，`?lang=ar` 参数可覆盖；切换即时生效不刷新页面。
-- **字典**：`frontend/i18n/{code}.json` 各 608 键（nav/kpi/field/chart/series/enum/
+- **字典**：`frontend/i18n/{code}.json` 各 631 键（nav/kpi/field/chart/series/enum/
   drama/form/live/soft/toast/rule/metric/brief/action…）；缺失键回退 en 字典并控制台告警。
   翻译函数命名 `tr()`（避免与图表主题局部变量 `t` 遮蔽），数据枚举经 `te()` 翻译。
 - **数据值翻译**：API 返回的中文枚举（验收/审核/上线状态、驳回原因、题材、市场、

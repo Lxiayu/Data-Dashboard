@@ -52,7 +52,8 @@ with urllib.request.urlopen(BASE + "/", timeout=30) as r:
 check("首页含导入按钮", 'id="btn-import"' in html)
 with urllib.request.urlopen(BASE + "/i18n/en.json", timeout=30) as r:
     en = json.loads(r.read())
-check("en 字典含 import/edit 键", "import.button" in en and "edit.button" in en and len(en) == 608, str(len(en)))
+check("en 字典含 import/edit/新图表键", "import.button" in en and "edit.button" in en
+      and "chart.genre_launch" in en and "chart.title_words" in en and len(en) == 631, str(len(en)))
 with urllib.request.urlopen(BASE + "/js/live.js", timeout=30) as r:
     js = r.read().decode("utf-8")
 check("live.js 含 openImport/openEdit", "openImport()" in js and "openEdit" in js)
@@ -83,6 +84,22 @@ check("记录修改/删除（B+C，效果流水拒改）",
       f"{st}/{st2}/{st3}/{st4} rows={h.get('rows')}")
 st, d = req("GET", "/api/alerts")
 check("预警门控正常", st == 200 and "alerts" in d or isinstance(d, list), str(d)[:80])
+with urllib.request.urlopen(BASE + "/js/charts.js", timeout=30) as r:
+    cj = r.read().decode("utf-8")
+with urllib.request.urlopen(BASE + "/js/boards.js", timeout=30) as r:
+    bj = r.read().decode("utf-8")
+check("前端含题材条形/零依赖词云卡片", "wc-word" in cj and "cloud" in cj
+      and "c-genre" in bj and "c-wordcloud" in bj)
+st, d = req("GET", "/api/dashboard/launch?d1=2026-11-01&d2=2026-11-30")
+gl = (d.get("charts") or {}).get("genre_launch") or []
+check("上线题材结构（6题材/占比和1/含剧目清单）", st == 200 and len(gl) == 6
+      and abs(sum(x["share"] for x in gl) - 1) < 1e-6
+      and all(x.get("dramas") for x in gl), str(d)[:120])
+st, d = req("GET", "/api/dashboard/effect?d1=2026-11-01&d2=2026-11-30")
+tw = (d.get("charts") or {}).get("title_words") or []
+check("剧目名关键词云（18词/权重降序/含剧目清单）", st == 200 and len(tw) == 18
+      and all(tw[i]["rev"] >= tw[i + 1]["rev"] for i in range(len(tw) - 1))
+      and all(x.get("dramas") for x in tw), str(d)[:120])
 
 # 清理本次 seed 批次留痕（打包库旁 data/localization.db；路径由 /api/health 的 db 字段给出）
 db_path = Path(sys.argv[1]) if len(sys.argv) > 1 else None

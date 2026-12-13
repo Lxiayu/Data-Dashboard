@@ -17,6 +17,13 @@ const Boards = (() => {
   const langClick = p => { if (p.name) toggleFilter("lang", p.name); };
   const supClick = rows => p => { const r = rows[p.dataIndex]; if (r) toggleFilter("supplier", r.id); };
   const dramaClick = rows => p => { const r = rows[p.dataIndex]; if (r) toggleFilter("drama", r.drama_id); };
+  /* 题材/关键词点击 → 按剧目集合筛选（再次点击同一集合则清空；ID 来自聚合响应，不依赖 meta） */
+  const dramaSetClick = ids => {
+    const cur = state.filters.drama;
+    const same = ids.length === cur.length && ids.every(id => cur.includes(id));
+    state.filters.drama = same ? [] : [...ids];
+    applyFilters(); renderFilterBar();
+  };
   const pctFmt = v => v == null ? "—" : fmtNum(v * 100, 1) + "%";
   /* 剧目显示名：中文界面原名，其他语言英文别名（§9.2） */
   const dramaLabel = r => I18n.dramaName(r.drama_id || (r.version_id || "").split("-")[0], r.drama_name);
@@ -178,7 +185,8 @@ const Boards = (() => {
     const c = d.charts, t = Charts.theme();
     grid().innerHTML =
       card("c-daily", tr("chart.plan_actual"), tr("chart.plan_actual.note"), "", true) +
-      card("c-delay", tr("chart.launch_delay"), tr("chart.launch_delay.note"));
+      card("c-delay", tr("chart.launch_delay"), tr("chart.launch_delay.note")) +
+      card("c-genre", tr("chart.genre_launch"), tr("chart.genre_launch.note"));
     Charts.mk(el("c-daily"), {
       textStyle: { color: t.sub }, grid: { left: 8, right: 20, top: 36, bottom: 8, containLabel: true },
       legend: { top: 0, textStyle: { color: t.sub, fontSize: 11 } },
@@ -197,6 +205,13 @@ const Boards = (() => {
       ],
     });
     Charts.hist(el("c-delay"), c.delay_hist, "d", "n", { xName: tr("axis.latency_d"), redAbove: 7 });
+    /* 题材结构：类目轴自下而上，降序反转后大值在上 */
+    const genres = [...(c.genre_launch || [])].reverse();
+    Charts.hbar(el("c-genre"), genres, {
+      catKey: "genre", valKey: "launched", name: tr("series.launch_ver"),
+      tipExtra: r => [[tr("tip.share"), pctFmt(r.share)], [tr("tip.dramas_n"), fmtNum(r.dramas.length)]],
+      onClick: p => { const r = genres[p.dataIndex]; if (r) dramaSetClick(r.dramas); },
+    });
     const cols = [
       { key: "version_id", label: tr("field.version_id") }, dramaCol,
       { key: "lang_code", label: tr("field.lang_code") }, { key: "market", label: tr("field.market") },
@@ -213,7 +228,8 @@ const Boards = (() => {
       card("c-roicost", tr("chart.roi_cost"), tr("chart.roi_cost.note"), "tall") +
       card("c-share", tr("chart.rev_share"), tr("chart.rev_share.note"), "tall") +
       card("c-sent", tr("chart.sent"), tr("chart.sent.note")) +
-      card("c-topics", tr("chart.topics"), tr("note.topics"));
+      card("c-topics", tr("chart.topics"), tr("note.topics")) +
+      card("c-wordcloud", tr("chart.title_words"), tr("note.title_words"), "", true);
     Charts.dualHbar(el("c-roicost"), c.lang_roi_cost, langClick);
     Charts.donut(el("c-share"), c.revenue_share, { nameKey: "lang", valKey: "rev", valLabel: tr("donut.val.rev30"),
       colors: LANG_COLORS, onClick: langClick });
@@ -237,6 +253,15 @@ const Boards = (() => {
     });
     Charts.hbar(el("c-topics"), c.topics.map(r => ({ ...r, topic: te(r.topic) })),
       { catKey: "topic", valKey: "share", pct: true, name: tr("series.share") });
+    /* 剧目名关键词云：字号=30日归因收入权重（演示口径），点击词→相关剧目筛选 */
+    Charts.cloud(el("c-wordcloud"), c.title_words || [], {
+      catKey: "word", valKey: "rev",
+      tip: r => [te(r.word),
+        `${tr("tip.rev30")}: ${fmtMoney(r.rev)}`,
+        `${tr("tip.versions")}: ${fmtNum(r.n)}`,
+        `${tr("tip.drama")}: ${r.dramas.map(x => I18n.dramaName(x.id, x.name)).join(" · ")}`].join("\n"),
+      onClick: r => dramaSetClick(r.dramas.map(x => x.id)),
+    });
     const cols = [
       { key: "version_id", label: tr("field.version_id") }, { key: "lang_code", label: tr("field.lang_code") },
       { key: "actual_launch_date", label: tr("col.launch_date") },
